@@ -416,6 +416,9 @@ export async function listen(
       if (playback) {
         mouth(Math.min(1, outputLevel * 6));
         if (!allowInterrupt) {
+          // Track output during protected playback so the last syllable's echo
+          // stays suppressed after the source finishes.
+          detection.sample(0, frame.length / rate, outputLevel, true);
           activity(false, 0, false, false, true, false);
           return;
         }

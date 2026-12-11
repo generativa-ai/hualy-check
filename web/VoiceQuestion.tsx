@@ -189,7 +189,8 @@ export default function VoiceQuestion({
             prompt,
             () => setState("speaking"),
             !recovered,
-            !protectReplay,
+            // Finish the opening question even when speakers leak into a mic.
+            index > 0 && !protectReplay,
           );
         } catch (error) {
           if (!(error instanceof MicrophoneInterrupted) || recovered)
@@ -267,7 +268,7 @@ export default function VoiceQuestion({
       run.abort();
       session.mute();
     };
-  }, [attempt, session, question.id, token]);
+  }, [attempt, session, question.id, token, index]);
 
   const review = state === "review" || (state === "saving" && !!error);
   return (
