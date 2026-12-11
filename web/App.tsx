@@ -22,6 +22,7 @@ import { example } from "virtual:hualy-example";
 import type { Manual, View } from "../supabase/functions/_shared/types";
 import { Presence, InterviewIntro } from "./Presence";
 import { ConversationAudio } from "./conversation";
+import MicrophoneSetup from "./MicrophoneSetup";
 import VoiceQuestion from "./VoiceQuestion";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
@@ -35,6 +36,7 @@ type Screen =
   | "work"
   | "manual"
   | "intro"
+  | "microphone"
   | "interview"
   | "report"
   | "example"
@@ -666,6 +668,7 @@ function App() {
       isLanding ||
       screen === "work" ||
       screen === "intro" ||
+      screen === "microphone" ||
       (screen === "interview" && voice),
     promoDone = Boolean(view?.saved && view?.promo_interest);
   return (
@@ -717,10 +720,18 @@ function App() {
           <InterviewIntro
             view={view}
             start={(useVoice) => {
-              setVoice(useVoice ? new ConversationAudio() : null);
-              setScreen("interview");
+              setScreen(useVoice ? "microphone" : "interview");
               window.scrollTo(0, 0);
             }}
+          />
+        )}
+        {screen === "microphone" && (
+          <MicrophoneSetup
+            onReady={(session) => {
+              setVoice(session);
+              setScreen("interview");
+            }}
+            onWritten={() => setScreen("interview")}
           />
         )}
         {screen === "error" && (
@@ -779,7 +790,7 @@ function App() {
           typeof AudioWorkletNode !== "undefined" && (
             <button
               className="hs-secondary hv-mode"
-              onClick={() => setVoice(new ConversationAudio())}
+              onClick={() => setScreen("microphone")}
               disabled={busy}
             >
               Continuar con voz

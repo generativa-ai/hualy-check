@@ -12,14 +12,6 @@ export class ConversationAudio {
     void this.context.resume().catch(() => {});
   }
   async input(signal: AbortSignal) {
-    if (!this.module)
-      this.module = this.context.audioWorklet
-        .addModule("/voice-capture.js")
-        .catch((err) => {
-          this.module = undefined;
-          throw err;
-        });
-    await this.module;
     signal.throwIfAborted();
     if (
       !this.mic?.getAudioTracks().some((track) => track.readyState === "live")
@@ -39,6 +31,15 @@ export class ConversationAudio {
       }
       this.mic = mic;
     }
+    if (!this.module)
+      this.module = this.context.audioWorklet
+        .addModule("/voice-capture.js")
+        .catch((err) => {
+          this.module = undefined;
+          throw err;
+        });
+    await this.module;
+    signal.throwIfAborted();
     this.mic.getAudioTracks().forEach((t) => (t.enabled = true));
     return this.mic;
   }
