@@ -22,7 +22,7 @@ import { example } from "virtual:hualy-example";
 import type { Manual, View } from "../supabase/functions/_shared/types";
 import { Presence, InterviewIntro } from "./Presence";
 import { ConversationAudio } from "./conversation";
-import MicrophoneSetup from "./MicrophoneSetup";
+import MicrophoneButton from "./MicrophoneSetup";
 import VoiceQuestion from "./VoiceQuestion";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
@@ -36,7 +36,6 @@ type Screen =
   | "work"
   | "manual"
   | "intro"
-  | "microphone"
   | "interview"
   | "report"
   | "example"
@@ -668,7 +667,6 @@ function App() {
       isLanding ||
       screen === "work" ||
       screen === "intro" ||
-      screen === "microphone" ||
       (screen === "interview" && voice),
     promoDone = Boolean(view?.saved && view?.promo_interest);
   return (
@@ -719,19 +717,15 @@ function App() {
         {screen === "intro" && view && (
           <InterviewIntro
             view={view}
-            start={(useVoice) => {
-              setScreen(useVoice ? "microphone" : "interview");
-              window.scrollTo(0, 0);
-            }}
-          />
-        )}
-        {screen === "microphone" && (
-          <MicrophoneSetup
-            onReady={(session) => {
+            startVoice={(session) => {
               setVoice(session);
               setScreen("interview");
+              window.scrollTo(0, 0);
             }}
-            onWritten={() => setScreen("interview")}
+            startWritten={() => {
+              setScreen("interview");
+              window.scrollTo(0, 0);
+            }}
           />
         )}
         {screen === "error" && (
@@ -788,13 +782,12 @@ function App() {
           view.voiceAvailable &&
           typeof navigator.mediaDevices?.getUserMedia === "function" &&
           typeof AudioWorkletNode !== "undefined" && (
-            <button
+            <MicrophoneButton
               className="hs-secondary hv-mode"
-              onClick={() => setScreen("microphone")}
+              label="Continuar con voz"
               disabled={busy}
-            >
-              Continuar con voz
-            </button>
+              onReady={setVoice}
+            />
           )}
         {screen === "interview" && view && !voice && (
           <Interview

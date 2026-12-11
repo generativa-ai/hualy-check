@@ -12,6 +12,8 @@ import {
 import type { View } from "../supabase/functions/_shared/types";
 import "./presence.css";
 import { Character } from "./Character";
+import MicrophoneButton from "./MicrophoneSetup";
+import type { ConversationAudio } from "./conversation";
 
 type Source = View["sources"][number];
 type Scene = {
@@ -299,10 +301,12 @@ export function Presence({
 
 export function InterviewIntro({
   view,
-  start,
+  startVoice,
+  startWritten,
 }: {
   view: View;
-  start: (voice: boolean) => void;
+  startVoice: (session: ConversationAudio) => void;
+  startWritten: () => void;
 }) {
   const canRecord = !!(
     view.voiceAvailable &&
@@ -325,25 +329,25 @@ export function InterviewIntro({
           Ahora cuéntame qué pasa cuando llega un cliente. Te haré{" "}
           {view.questions.length} preguntas breves para afinar tu diagnóstico.
         </p>
-        <button className="hx-primary" onClick={() => start(canRecord)}>
-          Empezar entrevista <ArrowUpRight size={18} />
-        </button>
         {canRecord ? (
           <>
+            <MicrophoneButton
+              className="hx-primary"
+              label="Empezar entrevista"
+              onReady={startVoice}
+            />
             <small>
-              Antes de empezar, te pediremos permiso para usar el micrófono en
-              esta entrevista.
+              Permite el micrófono cuando el navegador te lo pida. Hualy
+              empezará en cuanto esté listo.
             </small>
-            <button className="hx-quiet" onClick={() => start(false)}>
+            <button className="hx-quiet" onClick={startWritten}>
               Prefiero responder por escrito
             </button>
           </>
         ) : (
-          <small>
-            {view.voiceAvailable
-              ? "Este navegador admite la entrevista por escrito."
-              : "La entrevista está disponible por escrito."}
-          </small>
+          <button className="hx-primary" onClick={startWritten}>
+            Empezar entrevista por escrito <ArrowUpRight size={18} />
+          </button>
         )}
       </div>
     </section>

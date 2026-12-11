@@ -59,6 +59,75 @@ export class ConversationAudio {
 
 export class MicrophoneInterrupted extends Error {}
 
+function capture(context: AudioContext, stream: MediaStream) {
+  const source = context.createMediaStreamSource(stream);
+  const node = new AudioWorkletNode(context, "hualy-capture", {
+    channelCount: 1,
+    channelCountMode: "explicit",
+  });
+  source.connect(node);
+  node.connect(context.destination);
+  return {
+    node,
+    stop() {
+      node.onprocessorerror = null;
+      node.port.onmessage = null;
+      node.port.close();
+      node.disconnect();
+      source.disconnect();
+    },
+  };
+}
+
+function volume(frame: Float32Array) {
+  let energy = 0;
+  for (const sample of frame) energy += sample * sample;
+  return Math.sqrt(energy / frame.length);
+}
+
+/** Wait for the capture graph to start. Silence is a valid microphone input. */
+export async function prepareMicrophone(
+  audio: ConversationAudio,
+  signal: AbortSignal,
+) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const stream = await audio.input(signal);
+    signal.throwIfAborted();
+    const track = stream.getAudioTracks()[0];
+    const { node, stop } = capture(audio.context, stream);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        function complete(error?: unknown) {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", abort);
+          track.removeEventListener("ended", failed);
+          stop();
+          if (error) reject(error);
+          else resolve();
+        }
+        const failed = () =>
+          complete(
+            new MicrophoneInterrupted("Se interrumpió la señal del micrófono."),
+          );
+        const abort = () => complete(signal.reason);
+        const timer = window.setTimeout(failed, 1800);
+        signal.addEventListener("abort", abort, { once: true });
+        track.addEventListener("ended", failed, { once: true });
+        node.onprocessorerror = failed;
+        node.port.onmessage = () => {
+          if (!track.muted && track.readyState === "live") complete();
+        };
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof MicrophoneInterrupted) || attempt > 0) throw error;
+      signal.throwIfAborted();
+      audio.release();
+      audio.noiseSuppression = false;
+    }
+  }
+}
+
 export async function listen(
   audio: ConversationAudio,
   signal: AbortSignal,
@@ -78,11 +147,7 @@ export async function listen(
   const mic = await audio.input(signal);
   signal.throwIfAborted();
   const ctx = audio.context;
-  const source = ctx.createMediaStreamSource(mic);
-  const node = new AudioWorkletNode(ctx, "hualy-capture", {
-    channelCount: 1,
-    channelCountMode: "explicit",
-  });
+  const { node, stop } = capture(ctx, mic);
   const rate = ctx.sampleRate;
   return new Promise((resolve, reject) => {
     let playback: AudioBufferSourceNode | undefined;
@@ -167,11 +232,7 @@ export async function listen(
       stopOutput();
       voiceAnalyser.disconnect();
       clearTimeout(deadline);
-      node.onprocessorerror = null;
-      node.port.onmessage = null;
-      node.port.close();
-      node.disconnect();
-      source.disconnect();
+      stop();
       audio.mute();
       track.removeEventListener("ended", lost);
       signal.removeEventListener("abort", abort);
@@ -213,10 +274,8 @@ export async function listen(
         outputLevel = Math.sqrt(power / voiceWave.length);
         if (playback) mouth(Math.min(1, outputLevel * 6));
       }
-      let energy = 0;
-      for (const value of frame) energy += value * value;
       const level = detection.sample(
-        Math.sqrt(energy / frame.length),
+        volume(frame),
         frame.length / rate,
         outputLevel,
       );
@@ -279,8 +338,6 @@ export async function listen(
       fail(
         "Se interrumpió la entrada de audio. Reanuda para volver a conectar.",
       );
-    source.connect(node);
-    node.connect(ctx.destination);
     voiceAnalyser.connect(ctx.destination);
     if (prompt) {
       playback = ctx.createBufferSource();

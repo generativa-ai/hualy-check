@@ -600,3 +600,10 @@
     display: none;
   }
 }
+.hv-mic-error {
+  max-width: 34rem;
+  margin: 0.85rem auto;
+  padding-inline: 1rem;
+  text-align: center;
+  font-size: 0.95rem;
+}
