@@ -188,7 +188,6 @@ export async function listen(
   prompt?: AudioBuffer,
   onSpeaking?: () => void,
   recoverSilentInput = false,
-  allowInterrupt = true,
 ): Promise<string> {
   const mic = await audio.input(signal);
   signal.throwIfAborted();
@@ -197,6 +196,9 @@ export async function listen(
   const rate = ctx.sampleRate;
   return new Promise((resolve, reject) => {
     let playback: AudioBufferSourceNode | undefined;
+    // Let delayed speaker audio clear the capture graph before opening a turn.
+    let listenAfter = 0;
+    const reading = () => !!playback || ctx.currentTime < listenAfter;
     let cue: OscillatorNode | undefined;
     const voiceAnalyser = ctx.createAnalyser();
     voiceAnalyser.fftSize = 512;
@@ -375,21 +377,16 @@ export async function listen(
       }: {
         data: Float32Array;
       }) => {
+        if (closed || speech || reading()) return;
         leadIn.push(data);
         if (leadIn.length * data.length > rate * 0.55) leadIn.shift();
-        const reading = candidateDetection.sample(
+        const level = candidateDetection.sample(
           volume(data),
           data.length / rate,
           speakerLevel(),
           !!playback,
         );
-        if (
-          closed ||
-          speech ||
-          !reading.started ||
-          (playback && !allowInterrupt)
-        )
-          return;
+        if (!level.started) return;
         alternative = undefined;
         track.removeEventListener("ended", lost);
         input.stop();
@@ -413,15 +410,11 @@ export async function listen(
       clearTimeout(deadline);
       deadline = window.setTimeout(stalled, 25000);
       const outputLevel = speakerLevel();
-      if (playback) {
+      if (reading()) {
         mouth(Math.min(1, outputLevel * 6));
-        if (!allowInterrupt) {
-          // Track output during protected playback so the last syllable's echo
-          // stays suppressed after the source finishes.
-          detection.sample(0, frame.length / rate, outputLevel, true);
-          activity(false, 0, false, false, true, false);
-          return;
-        }
+        detection.sample(0, frame.length / rate, outputLevel, true);
+        activity(false, 0, false, false, true, false);
+        return;
       }
       const level = detection.sample(
         volume(frame),
@@ -508,6 +501,7 @@ export async function listen(
       playback.onended = () => {
         playback?.disconnect();
         playback = undefined;
+        listenAfter = ctx.currentTime + 0.42;
         mouth(0);
       };
       playback.start();

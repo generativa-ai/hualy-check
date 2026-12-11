@@ -24,6 +24,8 @@ import { Presence, InterviewIntro } from "./Presence";
 import { ConversationAudio } from "./conversation";
 import MicrophoneButton from "./MicrophoneSetup";
 import VoiceQuestion from "./VoiceQuestion";
+import { interviewProgress } from "../supabase/functions/_shared/interview";
+import { nextInterviewStep } from "./interviewStep";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
 import Interview from "./Interview";
@@ -489,12 +491,8 @@ function App() {
     if (v.phase === "manual") setScreen("manual");
     else if (v.phase === "done") setScreen("report");
     else {
-      setIndex(
-        Math.max(
-          0,
-          v.questions.findIndex((q) => !v.answers[q.id]),
-        ),
-      );
+      const pending = v.questions.findIndex((q) => !v.answers[q.id]);
+      setIndex(pending >= 0 ? pending : v.questions.length - 1);
       setVoice(null);
       setScreen(Object.keys(v.answers).length ? "interview" : "intro");
     }
@@ -586,12 +584,11 @@ function App() {
       const next = { ...view.answers, [question.id]: answerText };
       const result = await api("answers", { answers: next }, auth.current);
       if (serial.current !== n) return;
-      setView(result.view);
       const updated: View = result.view;
-      const pending = updated.questions.findIndex(
-        (q) => !updated.answers[q.id],
-      );
-      if (pending >= 0) {
+      if (updated.id !== view.id) throw Error("La sesión de entrevista cambió.");
+      const pending = nextInterviewStep(updated, index);
+      setView(updated);
+      if (pending !== null) {
         setIndex(pending);
         return;
       }
@@ -831,6 +828,9 @@ function App() {
                 home();
                 return;
               }
+              if (!view) return;
+              const { questions, answers } = interviewProgress(view.questions, view.answers);
+              setView({ ...view, questions, answers });
               setIndex(0);
               setScreen("interview");
               setError("");

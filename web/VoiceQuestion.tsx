@@ -7,6 +7,7 @@ import {
   listen,
   wavBase64,
 } from "./conversation";
+import { QuestionText } from "./QuestionText";
 import { Character } from "./Character";
 import { isQuestionEcho, requestsRepeat } from "./repeatQuestion";
 
@@ -66,6 +67,7 @@ export default function VoiceQuestion({
     [notice, setNotice] = useState(""),
     [draft, setDraft] = useState(saved),
     [attempt, setAttempt] = useState(0);
+  const [readingTime, setReadingTime] = useState<number>();
   const [waitingForVoice, setWaitingForVoice] = useState(false);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
@@ -187,10 +189,11 @@ export default function VoiceQuestion({
             (level) =>
               mouth.current?.style.setProperty("--open", String(level)),
             prompt,
-            () => setState("speaking"),
+            () => {
+              setReadingTime((prompt?.duration ?? 1.4) * 1000);
+              setState("speaking");
+            },
             !recovered,
-            // Finish the opening question even when speakers leak into a mic.
-            index > 0 && !protectReplay,
           );
         } catch (error) {
           if (!(error instanceof MicrophoneInterrupted) || recovered)
@@ -278,7 +281,13 @@ export default function VoiceQuestion({
         <div className="hx-caption">
           Entrevista · Pregunta {index + 1} de {total}
         </div>
-        <h1>{question.title}</h1>
+        <h1 aria-label={question.title}>
+          <QuestionText
+            text={question.title}
+            duration={readingTime}
+            waiting={state === "loading" || state === "permission"}
+          />
+        </h1>
         <div className="hv-status" role="status">
           <Mic size={17} />
           {labels[state]}

@@ -1,0 +1,7 @@
+.hq-word { display: inline-block; }
+.hq-letter { animation: hq-reveal 85ms linear var(--delay) backwards; }
+.hq-text[data-waiting] .hq-letter { animation: none; opacity: 0; }
+@keyframes hq-reveal { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .hq-letter, .hq-text[data-waiting] .hq-letter { animation: none; opacity: 1; }
+}

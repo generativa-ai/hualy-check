@@ -18,6 +18,7 @@ import type {
   Question,
   View,
 } from "../supabase/functions/_shared/types";
+import { QuestionText } from "./QuestionText";
 import { BrandIcon } from "./Brand";
 import "./interview.css";
 
@@ -140,8 +141,8 @@ function AnswerForm({
         <MessageCircle size={15} aria-hidden="true" />
         {topics[question.id]}
       </span>
-      <h2 id={group + "-title"} tabIndex={-1}>
-        {question.title}
+      <h2 id={group + "-title"} aria-label={question.title} tabIndex={-1}>
+        <QuestionText text={question.title} />
       </h2>
       <fieldset
         disabled={busy}
