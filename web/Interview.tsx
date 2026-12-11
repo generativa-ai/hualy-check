@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Building2,
   Check,
@@ -8,18 +8,17 @@ import {
   ExternalLink,
   Globe2,
   LoaderCircle,
-  MessageCircle,
+  ArrowUp,
   MessageSquareText,
   PencilLine,
   Sparkles,
 } from "lucide-react";
-import type {
-  AnswerId,
-  Question,
-  View,
-} from "../supabase/functions/_shared/types";
+import type { AnswerId, View } from "../supabase/functions/_shared/types";
 import { QuestionText } from "./QuestionText";
-import { BrandIcon } from "./Brand";
+import { Character } from "./Character";
+import { exampleFor } from "../supabase/functions/_shared/interview";
+import { conversationIntent } from "./conversationIntent";
+import { requestsRepeat } from "./repeatQuestion";
 import "./interview.css";
 
 type Props = {
@@ -29,6 +28,7 @@ type Props = {
   error: string;
   onIndex: (n: number) => void;
   onSubmit: (answer: string) => void;
+  onInquiry: (question: AnswerId, inquiry: string) => Promise<string>;
 };
 
 const topics: Record<AnswerId, string> = {
@@ -39,13 +39,6 @@ const topics: Record<AnswerId, string> = {
   challenge: "Principal dificultad",
 };
 const skipAnswers = ["No lo sé", "No aplica"];
-const normalize = (value: string) =>
-  value
-    .trim()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
 function sourceUrl(value: string) {
   try {
     const url = new URL(value);
@@ -59,178 +52,219 @@ function sourceUrl(value: string) {
   }
 }
 
-function Choice({
-  name,
-  value,
-  selected,
-  onPick,
-  subtle = false,
-}: {
-  name: string;
-  value: string;
-  selected: boolean;
-  onPick: () => void;
-  subtle?: boolean;
-}) {
-  return (
-    <label className={"hiv-choice" + (subtle ? " hiv-choice-subtle" : "")}>
-      <input
-        name={name}
-        type="radio"
-        value={value}
-        checked={selected}
-        onChange={onPick}
-      />
-      <span className="hiv-choice-face">
-        <i aria-hidden="true">
-          {selected && <Check size={12} strokeWidth={3} />}
-        </i>
-        <span>{value}</span>
-      </span>
-    </label>
-  );
-}
-
-function AnswerForm({
-  question,
-  saved,
+type Aside = { question: AnswerId; text: string; reply: string };
+function Conversation({
+  view,
+  index,
   busy,
   error,
-  isLast,
-  onPrevious,
   onSubmit,
-}: {
-  question: Question;
-  saved: string;
-  busy: boolean;
-  error: string;
-  isLast: boolean;
-  onPrevious?: () => void;
-  onSubmit: Props["onSubmit"];
-}) {
-  const group = useId();
-  const options = [
-    ...new Set(question.options.map((value) => value.trim()).filter(Boolean)),
-  ].filter(
-    (option) =>
-      !skipAnswers.some((skip) => normalize(skip) === normalize(option)),
-  );
-  const allOptions = [...options, ...skipAnswers];
-  const savedChoice = allOptions.find(
-    (value) => normalize(value) === normalize(saved),
-  );
-  const [choice, setChoice] = useState(savedChoice || "");
-  const [custom, setCustom] = useState(savedChoice ? "" : saved);
-  const answer = (choice || custom).trim();
-  function selectOption(option: string) {
-    setChoice(option);
-    setCustom("");
+  onInquiry,
+  onIndex,
+}: Props) {
+  const question = view.questions[index];
+  const saved = view.answers[question.id] || "";
+  const [draft, setDraft] = useState(saved);
+  const [asides, setAsides] = useState<Aside[]>([]);
+  const [asking, setAsking] = useState(false);
+  const previous = useRef(index);
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const suggestions = useRef<HTMLDetailsElement>(null);
+  const disabled = busy || asking;
+  useEffect(() => {
+    setDraft(saved);
+    if (suggestions.current) suggestions.current.open = false;
+  }, [question.id, saved]);
+  useEffect(() => {
+    const el = log.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      if (previous.current !== index) {
+        previous.current = index;
+        const bounds = el.getBoundingClientRect();
+        if (bounds.top < 0 || bounds.bottom > window.innerHeight)
+          el.scrollIntoView({ block: "center" });
+      }
+    }
+    if (!disabled && window.matchMedia("(pointer:fine)").matches)
+      input.current?.focus({ preventScroll: true });
+  }, [question.id, index, asides, disabled]);
+
+  async function ask(text: string, replaceDraft = true) {
+    if (disabled) return;
+    const repeat = requestsRepeat(text);
+    const intent = conversationIntent(text);
+    if (!text || (!repeat && !intent)) {
+      if (text) onSubmit(text);
+      return;
+    }
+    if (replaceDraft) setDraft("");
+    const entry = { question: question.id, text, reply: "" };
+    setAsides((prev) => [...prev, entry]);
+    setAsking(true);
+    const reply = repeat
+      ? question.title
+      : intent === "presence"
+        ? "¡Hola! Aquí estoy. Puedes responder con tus palabras o pedirme un ejemplo."
+        : await onInquiry(question.id, text).catch(() => "");
+    setAsides((prev) =>
+      prev.map((item) =>
+        item === entry
+          ? { ...entry, reply: reply || exampleFor(question) }
+          : item,
+      ),
+    );
+    setAsking(false);
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (answer && !busy) onSubmit(answer);
+    void ask(draft.trim());
   }
+  const last = index === view.questions.length - 1;
+  const inquiry = !!(conversationIntent(draft) || requestsRepeat(draft));
   return (
-    <form
-      className="hiv-question-card"
-      aria-labelledby={group + "-title"}
-      aria-busy={busy}
-      onSubmit={submit}
-    >
-      <span className="hiv-topic">
-        <MessageCircle size={15} aria-hidden="true" />
-        {topics[question.id]}
-      </span>
-      <h2 id={group + "-title"} aria-label={question.title} tabIndex={-1}>
-        <QuestionText text={question.title} />
-      </h2>
-      <fieldset
-        disabled={busy}
-        aria-labelledby={group + "-title"}
-        className="hiv-options"
+    <form className="hiv-question-card" onSubmit={submit}>
+      <div className="hiv-chat-head">
+        <Character />
+        <div>
+          <strong>Hualy</strong>
+          <span>{disabled ? "Pensando…" : topics[question.id]}</span>
+        </div>
+      </div>
+      <div
+        className="hiv-log"
+        ref={log}
+        role="log"
+        aria-label="Conversación con Hualy"
+        aria-relevant="additions text"
       >
-        <legend className="hiv-sr">
-          Selecciona una respuesta o escribe otra
-        </legend>
-        <div className="hiv-option-grid">
-          {options.map((option) => (
-            <Choice
-              key={option}
-              name={group}
-              value={option}
-              selected={option === choice}
-              onPick={() => selectOption(option)}
-            />
-          ))}
-        </div>
-        <div className="hiv-skip-options">
-          {skipAnswers.map((option) => (
-            <Choice
-              key={option}
-              name={group}
-              value={option}
-              selected={option === choice}
-              onPick={() => selectOption(option)}
-              subtle
-            />
-          ))}
-        </div>
-        <div className="hiv-custom">
-          <div>
-            <label htmlFor={group + "-custom"}>
-              <PencilLine size={15} aria-hidden="true" />O escribe tu respuesta
-            </label>
-            {custom.length > 0 && (
-              <span aria-hidden="true">{custom.length}/350</span>
+        {view.context?.observation && (
+          <p className="hiv-bubble">{view.context.observation}</p>
+        )}
+        {view.questions.slice(0, index + 1).map((q, i) => (
+          <Fragment key={q.id}>
+            {i === index ? (
+              <h2 className="hiv-bubble" aria-label={q.title}>
+                <QuestionText text={q.title} />
+              </h2>
+            ) : (
+              <p className="hiv-bubble">{q.title}</p>
             )}
-          </div>
-          <textarea
-            id={group + "-custom"}
-            value={custom}
-            maxLength={350}
-            rows={2}
-            placeholder="Cuéntalo con tus palabras…"
-            onChange={(event) => {
-              setCustom(event.target.value);
-              setChoice("");
-            }}
-          />
-        </div>
-      </fieldset>
-      {error && (
-        <p role="alert" className="hiv-error">
-          <CircleHelp size={17} aria-hidden="true" />
-          <span>{error}</span>
-        </p>
-      )}
-      <div className="hiv-submit">
-        {onPrevious && (
+            {asides
+              .filter((a) => a.question === q.id)
+              .map((a, n) => (
+                <Fragment key={n}>
+                  <p className="hiv-bubble hiv-own">{a.text}</p>
+                  <p className="hiv-bubble">{a.reply || "Un momento…"}</p>
+                </Fragment>
+              ))}
+            {i < index && view.answers[q.id] && (
+              <p className="hiv-bubble hiv-own">{view.answers[q.id]}</p>
+            )}
+          </Fragment>
+        ))}
+        {busy && (
+          <>
+            <p className="hiv-bubble hiv-own">{draft}</p>
+            <p className="hiv-bubble" role="status">
+              Hualy está escribiendo…
+            </p>
+          </>
+        )}
+      </div>
+      <div className="hiv-compose">
+        <div className="hiv-hints">
           <button
             type="button"
-            className="hiv-prev"
-            disabled={busy}
-            onClick={onPrevious}
+            disabled={disabled}
+            onClick={() => void ask("¿Me das un ejemplo?", false)}
           >
-            <ChevronLeft size={16} aria-hidden="true" />
-            Anterior
+            <CircleHelp size={15} />
+            Dame un ejemplo
           </button>
+          <details ref={suggestions}>
+            <summary>
+              Respuestas rápidas <ChevronDown size={14} />
+            </summary>
+            <div className="hiv-suggestions">
+              {[...new Set([...question.options, ...skipAnswers])].map(
+                (option) => (
+                  <button
+                    type="button"
+                    key={option}
+                    disabled={disabled}
+                    onClick={() => {
+                      setDraft(option);
+                      suggestions.current!.open = false;
+                      input.current?.focus();
+                    }}
+                  >
+                    {option}
+                  </button>
+                ),
+              )}
+            </div>
+          </details>
+        </div>
+        <div className="hiv-entry">
+          <textarea
+            ref={input}
+            aria-label="Tu mensaje"
+            value={draft}
+            rows={2}
+            maxLength={350}
+            readOnly={disabled}
+            placeholder="Escribe tu respuesta o hazme una pregunta…"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+          <button
+            type="submit"
+            className="hiv-primary"
+            aria-label={
+              last && !inquiry ? "Generar mi diagnóstico" : "Enviar mensaje"
+            }
+            disabled={!draft.trim() || disabled}
+          >
+            {disabled ? (
+              <LoaderCircle size={19} className="hiv-spinner" />
+            ) : last && !inquiry ? (
+              <Sparkles size={19} />
+            ) : (
+              <ArrowUp size={21} />
+            )}
+          </button>
+        </div>
+        <div className="hiv-foot">
+          {index > 0 && (
+            <button
+              type="button"
+              className="hiv-prev"
+              disabled={disabled}
+              onClick={() => onIndex(index - 1)}
+            >
+              <ChevronLeft size={15} />
+              Anterior
+            </button>
+          )}
+          {last && !inquiry && <span>Al enviar, preparo tu diagnóstico.</span>}
+          <span>{draft.length}/350</span>
+        </div>
+        {error && (
+          <p role="alert" className="hiv-error">
+            {error}
+          </p>
         )}
-        <button
-          type="submit"
-          className="hiv-primary"
-          disabled={!answer || busy}
-        >
-          {busy ? (
-            <LoaderCircle
-              className="hiv-spinner"
-              size={16}
-              aria-hidden="true"
-            />
-          ) : isLast ? (
-            <Sparkles size={16} aria-hidden="true" />
-          ) : null}
-          {isLast ? "Generar mi diagnóstico" : "Continuar"}
-        </button>
       </div>
     </form>
   );
@@ -306,41 +340,22 @@ export default function Interview({
   error,
   onIndex,
   onSubmit,
+  onInquiry,
 }: Props) {
   const stages = view.questions.slice(0, 5);
   const current = Math.max(0, Math.min(index, stages.length - 1));
   const question = stages[current];
-  const region = useRef<HTMLDivElement>(null);
-  const previousStep = useRef(current);
   const firstPending = stages.findIndex((q) => !view.answers[q.id]?.trim());
-  useEffect(() => {
-    if (previousStep.current === current) return;
-    previousStep.current = current;
-    const title = region.current?.querySelector<HTMLHeadingElement>(
-      ".hiv-question-card h2",
-    );
-    if (!title) return;
-    title.focus({ preventScroll: true });
-    const bounds = title.getBoundingClientRect();
-    if (bounds.top < 70 || bounds.top > window.innerHeight - 120) {
-      title.scrollIntoView({
-        block: "start",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
-    }
-  }, [current]);
   if (!question)
     return (
       <section className="hiv">
-        <h1>Entrevista comercial</h1>
+        <h1>Conversemos sobre tu negocio</h1>
         <p role="status">
           {error || "Estamos preparando las preguntas para tu negocio."}
         </p>
       </section>
     );
-  const observation = view.context?.observation;
+
   return (
     <section className="hiv" aria-label="Entrevista comercial">
       <header className="hiv-header">
@@ -349,7 +364,7 @@ export default function Interview({
             <MessageSquareText size={16} aria-hidden="true" />
             Tu diagnóstico
           </span>
-          <h1>Entrevista comercial</h1>
+          <h1>Conversemos sobre tu negocio</h1>
         </div>
         <div className="hiv-progress">
           <span>
@@ -373,44 +388,19 @@ export default function Interview({
         </div>
       </header>
       <div className="hiv-layout">
-        <div className="hiv-main" ref={region}>
-          {observation && (
-            <div className="hiv-consultant">
-              <BrandIcon size={40} />
-              {current === 0 ? (
-                <div>
-                  <strong>Consultor de Hualy</strong>
-                  <p>{observation}</p>
-                </div>
-              ) : (
-                <details>
-                  <summary>
-                    <strong>Observación del consultor</strong>
-                    <ChevronDown size={15} aria-hidden="true" />
-                  </summary>
-                  <p>{observation}</p>
-                </details>
-              )}
-            </div>
-          )}
-          {view.context?.aiNotice && (
-            <p className="hiv-ai-notice">
-              <CircleHelp size={15} aria-hidden="true" />
-              <span>{view.context.aiNotice}</span>
-            </p>
-          )}
-          <AnswerForm
-            key={[view.id, question.id, view.answers[question.id] || ""].join(
-              "|",
-            )}
-            question={question}
-            saved={view.answers[question.id] || ""}
+        <div className="hiv-main">
+          <Conversation
+            view={view}
+            index={current}
             busy={busy}
             error={error}
-            isLast={current === stages.length - 1}
-            onPrevious={current > 0 ? () => onIndex(current - 1) : undefined}
             onSubmit={onSubmit}
+            onInquiry={onInquiry}
+            onIndex={onIndex}
           />
+          {view.context?.aiNotice && (
+            <p className="hiv-ai-notice">{view.context.aiNotice}</p>
+          )}
         </div>
         <aside className="hiv-sidebar">
           <BusinessContext view={view} />

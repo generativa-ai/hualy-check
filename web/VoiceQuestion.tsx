@@ -47,7 +47,7 @@ const labels: Record<State, string> = {
   hearing: "Te estoy escuchando…",
   transcribing: "Entendiendo tu respuesta…",
   replying: "Hualy está preparando su respuesta…",
-  saving: "Preparando tu siguiente paso…",
+  saving: "Estoy pensando en lo que me contaste…",
   review: "Revisa tu respuesta",
   paused: "Conversación en pausa",
 };
@@ -351,6 +351,7 @@ export default function VoiceQuestion({
             {notice}
           </p>
         )}
+        {state === "saving" && !review && <p className="hv-notice">{draft}</p>}
         {lastAnswer && !review && (
           <details className="hv-last">
             <summary>Tu respuesta anterior</summary>

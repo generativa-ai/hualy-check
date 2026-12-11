@@ -711,30 +711,32 @@ function App() {
               <Check aria-hidden="true" />
               <div className="hx-caption">Entrevista completa</div>
               <h1>Preparando tu diagnóstico</h1>
-              <p>Estamos cruzando tus cinco respuestas con lo que vimos en tu sitio.</p>
+              <p>Estoy reuniendo lo que me contaste y las señales de tu negocio.</p>
             </div>
           </section>
         )}
-        {screen === "work" && stage !== 3 && (
+        {((screen === "work" && stage !== 3) || screen === "intro") && (
           <Presence
+            key={stage < 0 ? "restore" : view?.id}
             view={stage < 0 ? null : view}
             stage={stage}
             token={auth.current}
-          />
-        )}
-        {screen === "intro" && view && (
-          <InterviewIntro
-            view={view}
-            startVoice={(session) => {
-              setVoice(session);
-              setScreen("interview");
-              window.scrollTo(0, 0);
-            }}
-            startWritten={() => {
-              setScreen("interview");
-              window.scrollTo(0, 0);
-            }}
-          />
+          >
+            {screen === "intro" && view && (
+              <InterviewIntro
+                view={view}
+                startVoice={(session) => {
+                  setVoice(session);
+                  setScreen("interview");
+                  window.scrollTo(0, 0);
+                }}
+                startWritten={() => {
+                  setScreen("interview");
+                  window.scrollTo(0, 0);
+                }}
+              />
+            )}
+          </Presence>
         )}
         {screen === "error" && (
           <section className="hs-focus">
@@ -808,6 +810,9 @@ function App() {
               setIndex(i);
               setError("");
             }}
+            onInquiry={async (question, inquiry) =>
+              (await api("inquiry", { question, inquiry }, auth.current)).reply
+            }
             onSubmit={answer}
           />
         )}

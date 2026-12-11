@@ -10,7 +10,7 @@ import {
   type Report,
   type Answers,
 } from "./types.ts";
-import { baseContext, questions } from "./interview.ts";
+import { baseContext, conversationalPrompt, exampleFor, questions } from "./interview.ts";
 export type AiConfig = { key: string; model: string };
 const str = { type: "string" };
 function obj(properties: Record<string, unknown>) {
@@ -123,7 +123,7 @@ export async function interviewWithAI(
       config,
       "hualy_interview",
       contextSchema,
-      "Describe la oferta, industria, audiencia y valor únicamente si hay evidencia; usa cadena vacía si no. En support copia literalmente un pasaje breve del sitio o de la descripción manual que justifique la oferta. Empieza observation con un hallazgo concreto, indicando si es lo que la empresa declaró. Reescribe las cinco preguntas conservando exactamente el propósito y la compatibilidad con las opciones. Hazlas cortas. No preguntas por algo ya observado: las preguntas se refieren a operaciones internas y a la fuente PRINCIPAL.",
+      "Describe la oferta, industria, audiencia y valor únicamente si hay evidencia; usa cadena vacía si no. En support copia literalmente un pasaje breve del sitio o de la descripción manual que justifique la oferta. Empieza observation con un hallazgo concreto, indicando si es lo que la empresa declaró. Reescribe las cinco preguntas conservando exactamente el propósito y la compatibilidad con las opciones. Háblale de tú. Abre la conversación con un detalle concreto del negocio y una sola pregunta breve. Evita saludos genéricos, lenguaje de formulario y repetir el nombre de la marca. No preguntes por algo ya observado, las preguntas se refieren a operaciones internas y a la fuente PRINCIPAL.",
       { business: c.name, model: c.model, sources, manual, questions: qs },
       1400,
     );
@@ -159,22 +159,16 @@ export async function answerInterviewInquiry(
   question: Question, inquiry: string, answers: Answers, context: Context | null,
   config: () => Promise<AiConfig>,
 ) {
-  const examples = {
-    source: "Piensa en cómo te encontró tu último cliente. ¿Fue por una recomendación, una búsqueda o una red social?",
-    volume: "Cuenta las personas que piden información en un mes típico. Una cifra aproximada está bien.",
-    response: "Piensa en la última consulta. ¿Cuánto pasó desde que llegó hasta que alguien le respondió?",
-    follow: "Por ejemplo, si alguien pidió un precio ayer y hoy sigue sin comprar, ¿qué hace tu equipo?",
-    challenge: "Piensa en una venta reciente que se complicó. ¿En qué momento se detuvo?",
-  };
   try {
     const reply = await interpret(await config(), "hualy_voice_reply", obj({ replica: str }),
       "La persona te hizo una pregunta durante tu entrevista. Contéstala directamente en una o dos frases breves para decir en voz alta. Usa el contexto de esta entrevista, explica términos con un ejemplo si ayuda y vuelve al tema actual de forma natural. No contestes la entrevista en nombre de la persona. Si pregunta sobre otro tema, reconduce con amabilidad.",
       { consulta: scrub(inquiry), preguntaActual: question.title, tema: question.id,
-        temasPendientes: answerIds.filter((id) => !answers[id]), negocio: context?.name },
+        temasPendientes: answerIds.filter((id) => !answers[id]), negocio: context?.name,
+        oferta: scrub(context?.offer || ""), historial: answerIds.filter(id=>answers[id]).map(id=>({tema:id,respuesta:scrub(answers[id]!)})) },
       140, 4200);
-    return plain(reply.replica, 350) || examples[question.id];
+    return plain(reply.replica, 350) || exampleFor(question);
   } catch {
-    return examples[question.id];
+    return exampleFor(question);
   }
 }
 
@@ -189,7 +183,8 @@ export async function rememberTurn(
   const updated = questions.map((q) => ({ ...q }));
   const changed = updated.find((q) => answers[q.id] !== previous[q.id]);
   if (!changed) return { questions: updated, answers };
-  for (const q of updated) {
+  const position = updated.indexOf(changed);
+  for (const [index,q] of updated.entries()) {
     if (q.answeredFrom && answers[q.id] !== previous[q.id])
       delete q.answeredFrom;
     if (
@@ -200,7 +195,8 @@ export async function rememberTurn(
       delete q.answeredFrom;
     }
     q.baseTitle ||= q.title;
-    q.title = q.baseTitle;
+    // Keep the transcript intact. A correction invalidates later transitions.
+    if (!answers[q.id] || index > position) q.title = q.baseTitle;
     delete q.partialQuote;
   }
   const direct = updated
@@ -211,6 +207,9 @@ export async function rememberTurn(
     }));
   const pending = updated.filter((q) => !answers[q.id]);
   if (!pending.length) return { questions: updated, answers };
+  const first = pending[0];
+  if (updated[position + 1] === first)
+    first.title = conversationalPrompt(first, answers[changed.id] || "", context?.model === "store");
   try {
     const fact = obj({ tema: str, origen: str, cita: str });
     const result = await interpret(
@@ -222,9 +221,11 @@ export async function rememberTurn(
         pregunta: str,
         detalleParcial: str,
       }),
-      "Escucha todo el historial de respuestas directas. Para cada tema pendiente que la persona YA respondió explícitamente, devuelve en completos el id de la respuesta de origen y la cita literal mínima, autosuficiente y exacta que contiene el dato. Omite los demás temas; si no hay datos adelantados, devuelve una lista vacía. No infieras una dificultad por el mero hecho de que algo sea manual. No confundas clientes con consultas o ventas. Para volume necesitas cantidad y periodicidad mensual compatibles con la pregunta, para response un tiempo de primera respuesta, para follow un método usado o una ausencia explícita de seguimiento. Si falta un matiz, no marques el tema completo. Con los temas aún pendientes elige el primero en orden y escribe solo UNA pregunta corta de tú para obtener lo que falta. Cuando haya un dato parcial, copia ese fragmento literal en detalleParcial y pregunta solo por el matiz que falta. Evita repetir, resumir, confirmar o citar datos ya dichos. No leas opciones. Máximo 22 palabras. Si ya tienes todo, deja siguiente, pregunta y detalleParcial vacíos.",
+      "Escucha todo el historial de respuestas directas. Para cada tema pendiente que la persona YA respondió explícitamente, devuelve en completos el id de la respuesta de origen y la cita literal mínima, autosuficiente y exacta que contiene el dato. Omite los demás temas; si no hay datos adelantados, devuelve una lista vacía. No infieras una dificultad por el mero hecho de que algo sea manual. No confundas clientes con consultas o ventas. Para volume necesitas cantidad y periodicidad mensual compatibles con la pregunta, para response un tiempo de primera respuesta, para follow un método usado o una ausencia explícita de seguimiento. Si falta un matiz, no marques el tema completo. Con los temas aún pendientes elige el primero en orden y escribe solo UNA pregunta corta de tú para obtener lo que falta. Cuando haya un dato parcial, copia ese fragmento literal en detalleParcial y pregunta solo por el matiz que falta. En pregunta enlaza con la última respuesta de forma natural, como en una conversación. Puedes incluir una frase corta antes de preguntar. Por ejemplo, si mencionó Instagram, pregunta por las consultas de un mes contando también los demás canales. Si no sabe, acepta la duda y avanza. No repitas sus palabras ni uses elogios automáticos, conclusiones, listas u opciones. Máximo 30 palabras. Si ya tienes todo, deja siguiente, pregunta y detalleParcial vacíos.",
       {
         historial: direct,
+        ultimoTema: changed.id,
+        negocio: context?.name,
         modelo: context?.model,
         pendientes: pending.map((q) => ({ id: q.id, objetivo: q.baseTitle })),
       },

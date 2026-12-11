@@ -1,3 +1,4 @@
+import { pagePreview } from "./preview";
 import { extractPage } from "./extract";
 import {
   cleanUrl,
@@ -104,6 +105,8 @@ export async function gateway(
         "speak",
         "transcribe",
         "preview-image",
+        "preview",
+        "inquiry",
         "start",
         "home",
         "more",
@@ -144,7 +147,7 @@ export async function gateway(
         "content-type": "application/json",
         "x-hualy-gateway": token!,
       };
-      if (action === "report" || action === "context" || action === "answers" ||
+      if (action === "report" || action === "context" || action === "answers" || action === "inquiry" ||
           (action === "speak" && payload.reply === "inquiry")) {
         headers["x-hualy-ai-envelope"] = env.HUALY_AI_ENVELOPE || "";
         headers["x-hualy-model"] = env.OPENAI_MODEL || "gpt-4.1-mini";
@@ -202,9 +205,20 @@ export async function gateway(
       return json(
         await edge(op, { question: b.question, audio: b.audio, mime: b.mime }),
       );
-    if (op === "preview-image") {
+    if (op === "inquiry")
+      return json(await edge(op, { question: b.question, inquiry: b.inquiry }));
+    if (op === "preview" || op === "preview-image") {
       const { view } = await edge("get");
-      const value = view.sources?.[0]?.previewImage;
+      const index = b.index ?? 0;
+      const source = Number.isInteger(index) && index >= 0 && index < 5 && view.sources?.[index];
+      if (!source) return new Response(null, { status: 404 });
+      if (op === "preview") {
+        const page = await readPublicPage(source.url, transport, view.url);
+        if (page.url !== source.url) return new Response(null, { status: 404 });
+        const document = await pagePreview(page.html, page.url, transport);
+        return json({ document });
+      }
+      const value = source.previewImage;
       if (!value) return new Response(null, { status: 404 });
       const asset = cleanUrl(value);
       const stem = new URL(asset.href);

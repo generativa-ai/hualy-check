@@ -1,300 +1,421 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import {
-  ArrowUpRight,
-  Globe2,
-  Link2,
-  MessageSquareQuote,
-  Pause,
-  Play,
-  Scan,
-  Check,
-} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUpRight, Globe2, Pause, Play, Scan } from "lucide-react";
 import type { View } from "../supabase/functions/_shared/types";
 import "./presence.css";
 import { Character } from "./Character";
 import MicrophoneButton from "./MicrophoneSetup";
 import type { ConversationAudio } from "./conversation";
 
-type Source = View["sources"][number];
 type Scene = {
   kind: "web" | "social" | "review" | "cta";
-  source?: Source;
+  page: number;
   label: string;
-  address: string;
   title: string;
-  detail?: string;
+  href: string;
 };
-const address = (url: string) => {
-  try {
-    const u = new URL(url);
-    return (
-      u.hostname.replace(/^www\./, "") + (u.pathname === "/" ? "" : u.pathname)
-    );
-  } catch {
-    return url;
-  }
-};
+function address(url: string) {
+  const u = new URL(url);
+  return (
+    u.hostname.replace(/^www\./, "") + (u.pathname === "/" ? "" : u.pathname)
+  );
+}
 function scenesFor(view: View | null): Scene[] {
-  if (!view) return [];
-  const pages: Scene[] = view.sources.map((source) => ({
+  if (!view?.sources.length) return [];
+  const pages: Scene[] = view.sources.map((s, page) => ({
     kind: "web",
+    page,
     label: "Página consultada",
-    source,
-    address: address(source.url),
-    title: source.heading || source.title || address(source.url),
-    detail: source.description,
+    title: s.heading || s.title || address(s.url),
+    href: s.url,
   }));
   const socials: Scene[] = view.channels
     .filter(
       (c) =>
         c.type === "Red social" &&
+        /^https?:\/\//.test(c.value) &&
         !/\/(?:share|sharer|intent|sharing)(?:[/?._]|$)/i.test(c.value),
     )
     .slice(0, 4)
     .map((c) => ({
       kind: "social",
-      label: "Enlace publicado en el sitio",
-      address: address(c.value),
-      title: address(c.value).split("/")[0],
-      detail: address(c.value).split("/").slice(1).filter(Boolean).join("/"),
+      page: Math.max(
+        0,
+        view.sources.findIndex((s) => s.socials?.includes(c.value)),
+      ),
+      label: "Enlace en el sitio",
+      title: address(c.value),
+      href: c.value,
     }));
-  const reviews: Scene[] = view.sources
-    .filter((s) => s.review)
-    .map((s) => ({
-      kind: "review",
-      label: "Reseña publicada en el sitio",
-      address: address(s.url),
-      title: s.review!,
-    }));
-  const contact = view.sources.find((s) => s.cta);
-  const button: Scene[] = contact
-    ? [
-        {
-          kind: "cta",
-          source: contact,
-          label: "Llamada a la acción del sitio",
-          address: address(contact.url),
-          title: contact.cta!,
-          detail: contact.heading || contact.title,
-        },
-      ]
-    : [];
+  const details: Scene[] = [];
+  for (const [page, s] of view.sources.entries()) {
+    if (s.cta && !details.some((d) => d.kind === "cta"))
+      details.push({
+        kind: "cta",
+        page,
+        label: "Llamada a la acción",
+        title: s.cta,
+        href: s.url,
+      });
+    if (s.review && !details.some((d) => d.kind === "review"))
+      details.push({
+        kind: "review",
+        page,
+        label: "Reseña publicada",
+        title: s.review,
+        href: s.url,
+      });
+  }
   return [
     ...pages.slice(0, 1),
+    ...details.slice(0, 1),
     ...socials.slice(0, 1),
-    ...reviews.slice(0, 1),
-    ...button,
     ...pages.slice(1),
+    ...details.slice(1),
     ...socials.slice(1),
-    ...reviews.slice(1),
   ];
 }
-function usePreview(source: string | undefined, token: string) {
-  const [image, setImage] = useState("");
+
+type Preview = { document?: string; image?: string };
+function usePreviews(
+  view: View | null,
+  token: string,
+  active?: number,
+  next?: number,
+) {
+  const [previews, setPreviews] = useState<Record<number, Preview>>({});
+  const loaded = useRef(new Set<number>());
+  const resources = useRef(new Set<string>());
+  const run = useRef(new AbortController());
   useEffect(() => {
-    setImage("");
-    if (!source || !token) return;
-    const controller = new AbortController();
-    let objectUrl = "";
-    void fetch("/api/preview-image", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: "Bearer " + token,
-      },
-      body: "{}",
-      signal: controller.signal,
-      referrerPolicy: "no-referrer",
-    })
-      .then(async (r) => {
-        if (!r.ok || !r.headers.get("content-type")?.startsWith("image/"))
-          return;
-        const blob = await r.blob();
-        if (!controller.signal.aborted) {
-          objectUrl = URL.createObjectURL(blob);
-          setImage(objectUrl);
-        }
-      })
-      .catch(() => {});
+    const controller = (run.current = new AbortController());
+    const urls = resources.current;
+    const indices = loaded.current;
     return () => {
       controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+      indices.clear();
     };
-  }, [source, token]);
-  return image;
+  }, []);
+  useEffect(() => {
+    const signal = run.current.signal;
+    for (const index of [active, next]) {
+      if (
+        index === undefined ||
+        !view?.sources[index] ||
+        !token ||
+        loaded.current.has(index)
+      )
+        continue;
+      loaded.current.add(index);
+      const post = (op: string) =>
+        fetch("/api/" + op, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: "Bearer " + token,
+          },
+          body: JSON.stringify({ index }),
+          signal,
+          referrerPolicy: "no-referrer",
+        });
+      const load = async (): Promise<Preview> => {
+        const res = await post("preview");
+        if (res.ok) {
+          const { document } = await res.json();
+          if (document) return { document };
+        }
+        if (view.sources[index].previewImage) {
+          const image = await post("preview-image");
+          if (
+            image.ok &&
+            image.headers.get("content-type")?.startsWith("image/")
+          ) {
+            const blob = await image.blob();
+            signal.throwIfAborted();
+            const url = URL.createObjectURL(blob);
+            resources.current.add(url);
+            return { image: url };
+          }
+        }
+        return {};
+      };
+      void load()
+        .catch(() => ({}))
+        .then((data) => {
+          if (!signal.aborted)
+            setPreviews((prev) => ({ ...prev, [index]: data }));
+        });
+    }
+  }, [active, next, token, view]);
+  return previews;
+}
+
+function focusTarget(doc: Document, scene: Scene) {
+  const selector = {
+    social: "[data-hx-link]",
+    cta: "a,button,input",
+    review: "blockquote,p,li,div",
+    web: "h1",
+  }[scene.kind];
+  const matches = Array.from(
+    doc.querySelectorAll<HTMLElement>(selector),
+  ).filter((el) => {
+    if (scene.kind === "social") return el.dataset.hxLink === scene.href;
+    if (scene.kind === "web") return true;
+    const label = (
+      el.textContent?.trim() ||
+      el.getAttribute("aria-label") ||
+      el.title ||
+      el.querySelector("img")?.alt ||
+      ""
+    ).replace(/\s+/g, " ");
+    return scene.kind === "review"
+      ? label.startsWith(scene.title)
+      : label === scene.title;
+  });
+  return matches.find((el) => {
+    const box = el.getBoundingClientRect();
+    const style = doc.defaultView!.getComputedStyle(el);
+    return (
+      box.width &&
+      box.height &&
+      box.left >= 0 &&
+      box.left < doc.documentElement.clientWidth &&
+      style.visibility !== "hidden" &&
+      style.display !== "none"
+    );
+  });
+}
+
+function SourceFrame({ html, scene }: { html: string; scene: Scene }) {
+  const container = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  function fit() {
+    const viewport = container.current,
+      iframe = frame.current;
+    if (!viewport || !iframe) return;
+    const width = viewport.clientWidth < 480 ? 430 : 1280;
+    const scale = viewport.clientWidth / width;
+    if (!scale) return;
+    iframe.width = String(width);
+    iframe.height = String(Math.round(viewport.clientHeight / scale));
+    iframe.style.transform = "scale(" + scale + ")";
+    const doc = iframe.contentDocument;
+    if (!doc?.body) return;
+    const target = focusTarget(doc, scene);
+    if (!target) {
+      viewport.removeAttribute("data-focused");
+      return;
+    }
+    viewport.setAttribute("data-focused", "true");
+    if (scene.kind !== "web") {
+      const rect = target.getBoundingClientRect();
+      doc.defaultView!.scrollBy(
+        0,
+        rect.top + rect.height / 2 - iframe.clientHeight / 2,
+      );
+      target.style.setProperty("outline", "4px solid #ff5ba7", "important");
+      target.style.setProperty("outline-offset", "6px", "important");
+    }
+    const box = target.getBoundingClientRect();
+    const x = Math.min(
+      96,
+      Math.max(4, ((box.left + box.width / 2) * 100) / width),
+    );
+    const y = Math.min(
+      96,
+      Math.max(4, ((box.top + box.height / 2) * 100) / iframe.clientHeight),
+    );
+    const center = (pos: number) => Math.max(0, Math.min(100, 2 * pos - 50));
+    viewport.style.setProperty("--anchor", center(x) + "% " + center(y) + "%");
+  }
+  useEffect(() => {
+    const observer = new ResizeObserver(fit);
+    observer.observe(container.current!);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="hx-viewport" ref={container}>
+      <div className="hx-camera" data-kind={scene.kind}>
+        <iframe
+          ref={frame}
+          sandbox="allow-same-origin"
+          tabIndex={-1}
+          aria-hidden="true"
+          title="Vista estática de la página consultada"
+          srcDoc={html}
+          onLoad={fit}
+          referrerPolicy="no-referrer"
+        />
+      </div>
+      {scene.kind !== "web" && <div className="hx-excerpt">{scene.title}</div>}
+    </div>
+  );
 }
 
 export function Presence({
   view,
   stage,
   token,
+  children,
 }: {
   view: View | null;
   stage: number;
   token: string;
+  children?: ReactNode;
 }) {
   const scenes = scenesFor(view);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const image = usePreview(view?.sources[0]?.previewImage, token);
-  const active = index % Math.max(1, scenes.length);
-  const scene = scenes[active];
   useEffect(() => {
-    if (paused || scenes.length < 2) return;
-    const timer = window.setInterval(
-      () => setIndex((i) => (i + 1) % scenes.length),
-      3800,
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const stop = () => {
+      if (preference.matches) setPaused(true);
+    };
+    preference.addEventListener("change", stop);
+    return () => preference.removeEventListener("change", stop);
+  }, []);
+  const active = index % Math.max(1, scenes.length);
+  const scene = scenes[active],
+    source = view?.sources[scene?.page];
+  const previews = usePreviews(
+    view,
+    token,
+    scene?.page,
+    paused ? undefined : scenes[(active + 1) % scenes.length]?.page,
+  );
+  const preview = previews[scene?.page];
+  useEffect(() => {
+    if (paused || scenes.length < 2 || !preview) return;
+    const timer = setTimeout(
+      () => setIndex((active + 1) % scenes.length),
+      6200,
     );
-    return () => window.clearInterval(timer);
-  }, [paused, scenes.length]);
-  const restoring = stage < 0,
-    manual = !!view?.manual,
-    final = stage === 3;
-  const heading = restoring
-    ? "Recuperando tu diagnóstico"
-    : final
-      ? "Estamos conectando los hallazgos"
-      : manual
-        ? "Preparando tus preguntas"
-        : "Así se ve tu presencia comercial";
+    return () => clearTimeout(timer);
+  }, [active, paused, scenes.length, preview]);
+  const domain = view
+    ? new URL(view.url).hostname.replace(/^www\./, "")
+    : "Hualy Score";
+  const restoring = stage < 0;
   const status = restoring
-    ? "Abriendo tu evaluación."
-    : final
-      ? "Cruzamos las señales con tus respuestas."
-      : manual
-        ? "Leemos los datos que compartiste."
-        : [
-            "Abriendo la página principal…",
-            "Buscando páginas y puntos de contacto…",
-            "Preparando las preguntas para tu negocio…",
-          ][stage];
-  const domain =
-    view && !restoring ? address(view.url).split("/")[0] : "Hualy Score";
+    ? "Abriendo tu evaluación…"
+    : view?.manual
+      ? "Leo lo que me contaste sobre tu negocio."
+      : [
+          "Abriendo la página principal…",
+          "Buscando páginas y puntos de contacto…",
+          "Preparando la conversación…",
+        ][stage];
+  if (children && !scenes.length) return children;
   return (
-    <section className="hx-scene">
+    <section className={"hx-scene hx-tour" + (children ? " hx-ready" : "")}>
       <div className="hx-stage">
-        <div className="hx-caption">
-          <span className="hx-dot" />
-          {domain}
-        </div>
-        <h1>{heading}</h1>
+        {!children && (
+          <>
+            <div className="hx-caption">
+              <span className="hx-dot" />
+              {domain}
+            </div>
+            <h1>
+              {restoring
+                ? "Recuperando tu diagnóstico"
+                : view?.manual
+                  ? "Preparando tu entrevista"
+                  : "Estoy revisando tu presencia digital"}
+            </h1>
+          </>
+        )}
         <div className="hx-canvas" data-paused={paused || undefined}>
           <div className="hx-mist" aria-hidden="true" />
-          <div
-            className="hx-window"
-            style={
-              {
-                "--site-color": scene?.source?.theme || "#d64b8c",
-              } as CSSProperties
-            }
-          >
+          <div className="hx-window">
             <div className="hx-chrome">
               <i />
               <i />
               <i />
               <span>
-                <Globe2 size={12} />
-                {restoring ? "Hualy Score" : scene?.address || domain}
+                <Globe2 size={13} />
+                {source ? address(source.url) : domain}
               </span>
             </div>
             <div className="hx-frame" key={scene?.kind + String(active)}>
-              {!scene || restoring ? (
+              {!preview ? (
                 <div className="hx-wait">
                   <Scan />
-                  <strong>{manual ? view?.manual?.name : domain}</strong>
-                  <span>
-                    {manual
-                      ? "Información compartida en la entrevista"
-                      : restoring
-                        ? "Recuperando evaluación"
-                        : "Esperando la lectura del sitio"}
-                  </span>
+                  <strong>{view?.manual?.name || domain}</strong>
+                  {source && <span>Cargando la vista de la página…</span>}
                 </div>
-              ) : scene.kind === "web" ? (
-                <div className="hx-web">
-                  {image && scene.source?.url === view?.sources[0]?.url && (
-                    <img
-                      src={image}
-                      alt=""
-                      onError={(e) => {
-                        e.currentTarget.hidden = true;
-                      }}
-                    />
-                  )}
-                  <div className="hx-webcopy">
-                    <span>{scene.source?.brand || domain}</span>
-                    <strong>{scene.title}</strong>
-                    {scene.detail && <p>{scene.detail}</p>}
-                    {scene.source?.cta && (
-                      <b>
-                        {scene.source.cta} <ArrowUpRight size={14} />
-                      </b>
-                    )}
-                  </div>
-                </div>
-              ) : scene.kind === "cta" ? (
-                <div className="hx-contact">
-                  <small>Punto de conversión</small>
-                  <p>{scene.detail}</p>
-                  <strong>
-                    {scene.title}
-                    <ArrowUpRight size={20} />
-                  </strong>
-                </div>
-              ) : scene.kind === "social" ? (
-                <div className="hx-social">
-                  <Link2 />
-                  <small>Perfil enlazado</small>
-                  <strong>{scene.detail || scene.title}</strong>
-                  <span>{scene.title}</span>
-                </div>
+              ) : preview.document ? (
+                <SourceFrame html={preview.document} scene={scene} />
+              ) : preview.image && scene.kind === "web" ? (
+                <img
+                  src={preview.image}
+                  className="hx-camera"
+                  alt={"Imagen publicada por " + domain}
+                />
               ) : (
-                <div className="hx-quote">
-                  <MessageSquareQuote />
-                  <blockquote>{scene.title}</blockquote>
-                  <small>{scene.address}</small>
+                <div className="hx-wait">
+                  <small>{scene.label}</small>
+                  <strong>{scene.title}</strong>
+                  {scene.kind === "web" && <span>{source?.description}</span>}
                 </div>
+              )}
+              {!restoring && !view?.manual && (
+                <div className="hx-scan" aria-hidden="true" />
               )}
             </div>
           </div>
-          {scene && !restoring && (
+          {scene && (
             <div className="hx-note">
-              <Check size={13} />
-              {scene.label}
+              <span>
+                {!preview
+                  ? "Cargando página"
+                  : preview.document || scene.kind !== "web"
+                    ? scene.label
+                    : preview.image
+                      ? "Imagen publicada"
+                      : "Texto de la página"}
+              </span>
+              <a href={scene.href} target="_blank" rel="noopener noreferrer">
+                {scene.title}
+                <ArrowUpRight size={15} />
+              </a>
+            </div>
+          )}
+          {scene && (
+            <div className="hx-controls" aria-label="Escenas de la exploración">
+              {scenes.map((s, i) => (
+                <button
+                  type="button"
+                  key={s.kind + i}
+                  aria-label={s.label + ", " + s.title}
+                  aria-pressed={i === active}
+                  onClick={() => setIndex(i)}
+                >
+                  <i />
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPaused(!paused)}
+                aria-label={
+                  paused ? "Reproducir recorrido" : "Pausar recorrido"
+                }
+              >
+                {paused ? <Play size={15} /> : <Pause size={15} />}
+              </button>
             </div>
           )}
         </div>
-        {scenes.length > 1 && !restoring && (
-          <div className="hx-controls" aria-label="Escenas de la exploración">
-            {scenes.map((s, i) => (
-              <button
-                type="button"
-                key={s.kind + s.address + i}
-                aria-label={s.label + ", " + s.address}
-                aria-pressed={i === active}
-                onClick={() => {
-                  setPaused(true);
-                  setIndex(i);
-                }}
-              >
-                <i />
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setPaused((p) => !p)}
-              aria-label={paused ? "Reproducir recorrido" : "Pausar recorrido"}
-            >
-              {paused ? <Play size={14} /> : <Pause size={14} />}
-            </button>
-          </div>
+        {!children && (
+          <p role="status" className="hx-status">
+            {status}
+          </p>
         )}
-        <p role="status" className="hx-status">
-          {status}
-        </p>
       </div>
+      {children}
     </section>
   );
 }
@@ -320,20 +441,16 @@ export function InterviewIntro({
         <div className="hx-caption">
           {view.context?.name || address(view.url)} · Entrevista
         </div>
-        <h1>
-          {view.sources.length
-            ? "Ya vi cómo se presenta tu negocio online."
-            : "Ya conozco el contexto de tu negocio."}
-        </h1>
+        <h1>Cuéntame cómo vendes</h1>
         <p>
-          Ahora cuéntame qué pasa cuando llega un cliente. Te haré{" "}
-          {view.questions.length} preguntas breves para afinar tu diagnóstico.
+          Sigamos el recorrido de un cliente, desde que te encuentra hasta que
+          compra. Puedes pedirme ejemplos en cualquier momento.
         </p>
         {canRecord ? (
           <>
             <MicrophoneButton
               className="hx-primary"
-              label="Empezar entrevista"
+              label="Empezar por voz"
               onReady={startVoice}
             />
             <small>
@@ -341,12 +458,12 @@ export function InterviewIntro({
               empezará en cuanto esté listo.
             </small>
             <button className="hx-quiet" onClick={startWritten}>
-              Prefiero responder por escrito
+              Prefiero escribir
             </button>
           </>
         ) : (
           <button className="hx-primary" onClick={startWritten}>
-            Empezar entrevista por escrito <ArrowUpRight size={18} />
+            Empezar por escrito <ArrowUpRight size={18} />
           </button>
         )}
       </div>

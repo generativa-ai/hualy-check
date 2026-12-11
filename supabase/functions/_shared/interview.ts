@@ -1,6 +1,7 @@
 import {
   plain,
   fold,
+  known,
   answerIds,
   type Answers,
   type Context,
@@ -84,10 +85,7 @@ export function questions(c: Context): Question[] {
   return [
     {
       id: "source",
-      title:
-        "¿Por dónde descubren " +
-        thing +
-        " la mayoría de tus posibles clientes?",
+      title: "Piensa en tus últimos clientes. ¿Cómo conocieron " + thing + "?",
       options: [
         "Búsqueda en Google",
         "Redes sociales orgánicas",
@@ -100,14 +98,14 @@ export function questions(c: Context): Question[] {
       id: "volume",
       title: store
         ? "¿Cuántas consultas de ayuda para comprar recibe tu tienda al mes?"
-        : "¿Cuántas consultas comerciales recibe " + thing + " al mes?",
+        : "En un mes normal, ¿cuántas personas te escriben o llaman para pedir información?",
       options: ["Menos de 20", "Entre 20 y 69", "Entre 70 y 199", "200 o más"],
     },
     {
       id: "response",
       title: store
         ? "Cuando alguien necesita ayuda antes de pagar, ¿cuánto tarda en recibir respuesta?"
-        : "Cuando una persona pide información, ¿cuánto tarda la primera respuesta de tu equipo?",
+        : "Cuando alguien te escribe, ¿cuánto tarda en recibir la primera respuesta?",
       options: [
         "Menos de 5 minutos",
         "De 5 a 30 minutos",
@@ -120,7 +118,7 @@ export function questions(c: Context): Question[] {
       id: "follow",
       title: store
         ? "¿Cómo retoman una compra cuando alguien deja su carrito pendiente?"
-        : "Si una persona consulta y todavía no compra, ¿cómo retoman la conversación?",
+        : "Si alguien pregunta y luego deja de responder, ¿qué haces para retomar la conversación?",
       options: store
         ? [
             "Recuperación automática del carrito",
@@ -139,9 +137,7 @@ export function questions(c: Context): Question[] {
       id: "challenge",
       title: store
         ? "¿Qué dificultad observas con más frecuencia antes de que una persona complete su compra?"
-        : "¿Qué es lo más difícil al convertir una consulta en un cliente de " +
-          thing +
-          "?",
+        : "Piensa en una venta que se te complicó. ¿Qué fue lo más difícil?",
       options: store
         ? [
             "Dudas antes del pago",
@@ -161,14 +157,81 @@ export function questions(c: Context): Question[] {
     },
   ];
 }
+export function exampleFor(question: Question) {
+  if (question.answeredFrom)
+    return {
+      source:
+        "Piensa en cómo distingues una venta por recomendación de una que llegó por un anuncio.",
+      volume:
+        "Compara un mes tranquilo con uno de mucha actividad. ¿Recibes más o menos las mismas consultas?",
+      response:
+        "Imagina que entran tres mensajes a la vez. ¿Logras contestar igual de rápido?",
+      follow:
+        "Si alguien pide una cotización hoy, ¿cómo decides cuándo escribirle otra vez?",
+      challenge:
+        "Cuéntame qué ocurrió la última vez que intentaste cerrar una venta y se complicó.",
+    }[question.id];
+  return {
+    source:
+      "Piensa en cómo te encontró tu último cliente. ¿Fue por una recomendación, una búsqueda o una red social?",
+    volume:
+      "Cuenta las personas que piden información en un mes típico. Una cifra aproximada está bien.",
+    response:
+      "Piensa en la última consulta. ¿Cuánto pasó desde que llegó hasta que alguien le respondió?",
+    follow:
+      "Si alguien pidió un precio ayer y hoy sigue sin comprar, ¿qué hace tu equipo?",
+    challenge:
+      "Piensa en una venta reciente que se complicó. ¿En qué momento se detuvo?",
+  }[question.id];
+}
+
+// Short transitions for the same written and spoken turn when the model is unavailable.
+export function conversationalPrompt(
+  q: Question,
+  previous: string,
+  store: boolean,
+) {
+  if (!known(previous)) return "Podemos dejar ese dato pendiente. " + q.title;
+  const text = fold(previous);
+  if (q.id === "volume") {
+    const channel = previous.match(
+      /\b(?:Instagram|WhatsApp|Google|Facebook|TikTok|LinkedIn)\b/i,
+    )?.[0];
+    if (channel && !/\b(?:no|antes|pero|menos)\b/.test(text))
+      return (
+        "Contando " +
+        channel +
+        " y los demás canales, ¿cuántas consultas " +
+        (store ? "sobre cómo comprar " : "") +
+        "recibes en un mes normal?"
+      );
+    if (/referidos|recomendacion/.test(text))
+      return "Pensemos también en quienes llegan por otras vías. " + q.title;
+  }
+  if (q.id === "response" && volumeBand(previous) !== null)
+    return "Cuando llega una de esas consultas, ¿cuánto sueles tardar en responder por primera vez?";
+  if (q.id === "follow" && responseBand(previous) !== null && !store)
+    return "Y si después de esa primera respuesta el cliente se queda en silencio, ¿cómo retomas el contacto?";
+  if (
+    q.id === "challenge" &&
+    /^(?:sin seguimiento|no (?:hacemos|damos) seguimiento)[.!]?$/.test(text)
+  )
+    return "Me cuentas que no suelen retomar el contacto. ¿Qué se les hace más difícil al cerrar una venta?";
+  return q.title;
+}
+
 // A fact volunteered in a different turn informs the follow-up. It does not
 // count as the participant having answered that follow-up.
 const followUps: Record<Question["id"], string> = {
   source: "¿Cómo sabes cuál de esos canales te trae clientes que sí compran?",
-  volume: "¿Ese volumen de consultas es estable o hay meses en que cambia mucho?",
-  response: "¿Qué suele pasar con ese tiempo de respuesta cuando llegan varias consultas a la vez?",
-  follow: "¿Cómo saben cuándo conviene volver a contactar a una persona interesada?",
-  challenge: "¿Me cuentas un caso reciente en el que se presentó esa dificultad?",
+  volume:
+    "Ya me diste una idea del volumen. ¿Suele ser así o hay meses con muchas más consultas?",
+  response:
+    "¿Logran mantener ese tiempo de respuesta cuando llegan varias consultas a la vez?",
+  follow:
+    "¿Cómo saben cuándo conviene volver a contactar a una persona interesada?",
+  challenge:
+    "¿Me cuentas un caso reciente en el que se presentó esa dificultad?",
 };
 
 export function interviewProgress(questions: Question[], stored: Answers) {
@@ -176,7 +239,12 @@ export function interviewProgress(questions: Question[], stored: Answers) {
   const prompts = questions.map((q) => {
     if (!q.answeredFrom) return q;
     delete answers[q.id];
-    return { ...q, title: followUps[q.id], options: [], partialQuote: stored[q.id] };
+    return {
+      ...q,
+      title: followUps[q.id],
+      options: [],
+      partialQuote: stored[q.id],
+    };
   });
   const pending = answerIds.find((id) => !answers[id]);
   return { questions: prompts, answers, pending };

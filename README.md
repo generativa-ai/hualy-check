@@ -64,3 +64,9 @@ La consulta de reseñas externas, la exportación PDF y el historial multiusuari
 ## Entrevista por voz
 
 Configura `ELEVENLABS_API_KEY` en los secretos de la función de Supabase con permisos de Text to Speech y Speech to Text. Puedes elegir una voz de tu cuenta con `ELEVENLABS_VOICE_ID`. Ambos despliegues usan la misma función. Cuando la voz está disponible, el botón de inicio abre la entrevista hablada y permite interrumpir la pregunta hablando. Hualy transcribe por fragmentos y conserva el turno durante pausas para pensar. La boca del personaje sigue el audio reproducido. La persona puede pausar, volver a la pregunta anterior o corregir sus respuestas desde el diagnóstico. La alternativa escrita está disponible durante toda la entrevista.
+
+## Recorrido visual y conversación
+
+El recorrido muestra una vista estática del HTML de cada página consultada. La ruta privada `/api/preview` recibe el índice de la fuente y comprueba la evaluación antes de volver a leerla. Incorpora una selección limitada de estilos, imágenes y fuentes HTTPS del mismo sitio. No ejecuta scripts ni envía formularios. Si el diseño depende de JavaScript o recursos externos, la vista puede variar. Si no se consigue una vista utilizable, se identifica la imagen o el texto publicado. Las escenas de redes señalan los enlaces de la empresa en la página consultada. No se leen publicaciones de otros sitios.
+
+La entrevista escrita admite respuestas libres, sugerencias, repetición y aclaraciones sin avanzar al siguiente tema. Las aclaraciones se muestran durante el chat y no se incluyen en el diagnóstico. La voz y el texto comparten la lógica de preguntas y seguimiento. Para habilitar las aclaraciones personalizadas por escrito y las nuevas transiciones hay que desplegar la función `diagnostico` junto con el servidor y el cliente. No se requieren migraciones.

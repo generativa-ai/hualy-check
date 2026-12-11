@@ -234,7 +234,7 @@ Deno.serve(async (req) => {
         "gpt-4.1-mini",
     });
     if (b.op === "start") {
-      await throttle("start:" + ip, 8, 3600);
+      await throttle("start:" + ip, 24, 3600);
       await throttle("start:all", 160, 86400);
       const token = randomToken();
       const rows = await db("hualy_assessments", "POST", {
@@ -265,12 +265,20 @@ Deno.serve(async (req) => {
       });
     }
     const r = await own(b);
-    if (b.op === "speak" || b.op === "transcribe") {
+    if (b.op === "speak" || b.op === "transcribe" || b.op === "inquiry") {
       phase(r, "interview", "done");
       const question = directInterview(r).questions.find(
         (q) => q.id === b.question,
       );
       if (!question) return stop(422, "Pregunta desconocida.");
+      if (b.op === "inquiry") {
+        const inquiry = plain(b.inquiry, 350);
+        if (!inquiry) return stop(422, "Falta la consulta.");
+        await throttle("inquiry:" + r.id, 16, 3600);
+        await throttle("inquiry:all", 1200, 86400);
+        const reply = await answerInterviewInquiry(question, inquiry, directInterview(r).answers, r.context, ai);
+        return response({ reply });
+      }
       const key = Deno.env.get("ELEVENLABS_API_KEY");
       if (!key)
         return stop(
@@ -436,8 +444,8 @@ Deno.serve(async (req) => {
             "La entrevista cambió en otra ventana. Actualízala para continuar.",
           );
         const remembered = await rememberTurn(
-          current.questions.map((q) =>
-            q.id === id ? { ...q, answeredFrom: undefined } : q,
+          current.questions.map((q, index) =>
+            q.id === id ? { ...q, title: progress.questions[index].title, answeredFrom: undefined } : q,
           ),
           current.answers,
           { ...current.answers, [id]: answers[id] },

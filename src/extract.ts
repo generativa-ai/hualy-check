@@ -4,7 +4,7 @@ import { plain, fold, type Page } from "../supabase/functions/_shared/types";
 import { cleanUrl, safeReadPath, sameBusiness } from "./net";
 
 const cta =
-  /cotiz|solicit|agend|reserv|compr[ae]|anadir al carrito|agregar al carrito|add to (?:cart|bag)|buy now|book |request a quote|get a quote|contact|escrib|presupuesto|pedir|ordenar|shop now/i;
+  /cotiz|solicit|agend|reserv|compr[ae]|anadir al carrito|agregar al carrito|add to (?:cart|bag)|buy now|\bbook |request a quote|get a quote|contact|escrib|presupuesto|pedir|ordenar|shop now/i;
 const purchase =
   /anadir al carrito|agregar al carrito|add to (?:cart|bag)|buy now|comprar ahora|checkout|finalizar compra|add[-_]to[-_]cart/i;
 const quote =

@@ -22,8 +22,16 @@ test("recuerda citas literales, pregunta solo por el matiz pendiente y conserva 
               type: "output_text",
               text: JSON.stringify({
                 completos: [
-                  { tema: "volume", origen: "source", cita: "40 consultas al mes" },
-                  { tema: "follow", origen: "source", cita: "seguimiento automático" },
+                  {
+                    tema: "volume",
+                    origen: "source",
+                    cita: "40 consultas al mes",
+                  },
+                  {
+                    tema: "follow",
+                    origen: "source",
+                    cita: "seguimiento automático",
+                  },
                 ],
                 siguiente: "response",
                 pregunta:
@@ -75,16 +83,19 @@ test("una corrección retira los datos derivados del turno anterior y conserva r
   assert.equal(edit.questions[2].answeredFrom, undefined);
 });
 
-
 test("un solo turno que adelanta los cinco temas deja cuatro preguntas abiertas", () => {
   const stored = {
-    source: "Instagram, 40 consultas al mes, respondemos en 5 minutos y hacemos seguimiento manual. Nos cuesta cerrar la venta.",
+    source:
+      "Instagram, 40 consultas al mes, respondemos en 5 minutos y hacemos seguimiento manual. Nos cuesta cerrar la venta.",
     volume: "40 consultas al mes",
     response: "respondemos en 5 minutos",
     follow: "hacemos seguimiento manual",
     challenge: "Nos cuesta cerrar la venta",
   };
-  const prompts = qs.map((q) => ({ ...q, answeredFrom: q.id === "source" ? undefined : "source" as const }));
+  const prompts = qs.map((q) => ({
+    ...q,
+    answeredFrom: q.id === "source" ? undefined : ("source" as const),
+  }));
   for (const [index, q] of qs.entries()) {
     const progress = interviewProgress(prompts, stored);
     if (index === 0) {
@@ -97,4 +108,93 @@ test("un solo turno que adelanta los cinco temas deja cuatro preguntas abiertas"
     prompts[index].answeredFrom = undefined;
   }
   assert.equal(interviewProgress(prompts, stored).pending, undefined);
+});
+
+test("un turno enlaza con el anterior y la corrección evita referencias obsoletas", async () => {
+  const first = await rememberTurn(
+    qs,
+    {},
+    { source: "La mayoría viene de Instagram" },
+    ctx,
+    offline,
+  );
+  assert.match(first.questions[1].title, /Instagram/);
+  const second = await rememberTurn(
+    first.questions,
+    first.answers,
+    { ...first.answers, volume: "Unas 50" },
+    ctx,
+    offline,
+  );
+  assert.equal(second.questions[1].title, first.questions[1].title);
+  assert.match(second.questions[2].title, /esas consultas/);
+  const edit = await rememberTurn(
+    second.questions,
+    second.answers,
+    { ...second.answers, source: "Por recomendación" },
+    ctx,
+    offline,
+  );
+  assert.doesNotMatch(edit.questions[1].title, /Instagram/);
+  assert.equal(edit.answers.volume, "Unas 50");
+});
+
+test("una duda recibe un ejemplo del tema actual sin cambiar las respuestas", async () => {
+  const { answerInterviewInquiry } =
+    await import("../supabase/functions/_shared/ai");
+  const { conversationIntent } = await import("../web/conversationIntent");
+  const answers = { source: "Google" };
+  for (const message of [
+    "Me das un ejemplo",
+    "¿Cuentan los correos?",
+    "Incluyo los mensajes de Instagram?",
+  ]) {
+    assert.equal(conversationIntent(message), "inquiry");
+    assert.match(
+      await answerInterviewInquiry(qs[1], message, answers, ctx, offline),
+      /mes típico/,
+    );
+  }
+  assert.equal(
+    conversationIntent("Hola, llegan unas 40 personas al mes."),
+    undefined,
+  );
+  assert.deepEqual(answers, { source: "Google" });
+});
+
+test("la consulta escrita se envía a la función de entrevista sin guardar una respuesta ni pedir audio", async (t) => {
+  const { gateway } = await import("../src/gateway");
+  const text = "¿Incluyo los mensajes de Instagram?";
+  t.mock.method(globalThis, "fetch", async (_: URL, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body));
+    assert.equal(payload.op, "inquiry");
+    assert.equal(payload.question, "volume");
+    assert.equal(payload.inquiry, text);
+    assert.equal(payload.answers, undefined);
+    assert.equal(new Headers(init.headers).get("x-hualy-ai-envelope"), "test");
+    return Response.json({
+      reply: "Sí, si te escriben para pedir información.",
+    });
+  });
+  const response = await gateway(
+    new Request("https://hualy.com/api/inquiry", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        inquiry: text,
+        question: "volume",
+        answers: { volume: "100" },
+      }),
+    }),
+    {
+      SUPABASE_URL: "https://example.supabase.co",
+      HUALY_GATEWAY_TOKEN: "demo",
+      HUALY_AI_ENVELOPE: "test",
+    },
+    "test",
+    async () => {
+      throw new Error();
+    },
+  );
+  assert.match((await response.json()).reply, /Sí/);
 });

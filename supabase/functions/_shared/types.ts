@@ -175,6 +175,7 @@ export type View = Pick<
     description?: string;
     brand?: string;
     cta?: string;
+    socials?: string[];
     theme?: string;
     review?: string;
     previewImage?: string;
@@ -233,6 +234,7 @@ export function publicView(r: Row): View {
       description: p.description,
       brand: p.brand,
       cta: p.signals?.cta,
+      socials: p.channels.filter((c) => c.type === "Red social").map((c) => c.value),
       theme: p.theme,
       review: p.review,
       previewImage: p.previewImage,
