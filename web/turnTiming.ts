@@ -1,8 +1,11 @@
 import { requestsRepeat } from "./repeatQuestion";
 
+import { conversationIntent } from "./conversationIntent";
+
 // Timing is measured from the last voiced frame, including transcription time.
 export function endSilence(text: string, longestPause: number) {
   if (requestsRepeat(text)) return 1.5;
+  if (conversationIntent(text)) return 0.8;
   const words = text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -30,5 +33,5 @@ export function endSilence(text: string, longestPause: number) {
     )
   )
     return 14;
-  return Math.max(4.8, Math.min(12, longestPause + 2.5));
+  return Math.max(1.65, Math.min(12, longestPause + 1.8));
 }

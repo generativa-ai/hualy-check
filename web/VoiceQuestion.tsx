@@ -7,6 +7,7 @@ import {
   listen,
   wavBase64,
 } from "./conversation";
+import { conversationIntent } from "./conversationIntent";
 import { QuestionText } from "./QuestionText";
 import { Character } from "./Character";
 import { isQuestionEcho, requestsRepeat } from "./repeatQuestion";
@@ -33,6 +34,7 @@ type State =
   | "thinking"
   | "hearing"
   | "transcribing"
+  | "replying"
   | "saving"
   | "review"
   | "paused";
@@ -44,7 +46,8 @@ const labels: Record<State, string> = {
   thinking: "Tómate tu tiempo. Sigo escuchando.",
   hearing: "Te estoy escuchando…",
   transcribing: "Entendiendo tu respuesta…",
-  saving: "Guardando tu respuesta…",
+  replying: "Hualy está preparando su respuesta…",
+  saving: "Preparando tu siguiente paso…",
   review: "Revisa tu respuesta",
   paused: "Conversación en pausa",
 };
@@ -152,13 +155,24 @@ export default function VoiceQuestion({
       signal.throwIfAborted();
       if (session.context.state !== "running")
         throw Error("Pulsa Reanudar para activar el audio.");
+      let presenceRequest: Promise<AudioBuffer | undefined> | undefined;
+      const presence = () => {
+        if (session.presenceAudio) return Promise.resolve(session.presenceAudio);
+        return presenceRequest ??= post("speak", { reply: "presence" })
+          .then((r) => r.arrayBuffer())
+          .then((bytes) => session.context.decodeAudioData(bytes))
+          .then((buffer) => session.presenceAudio = buffer)
+          .catch(() => { presenceRequest = undefined; return undefined; });
+      };
+      let held = "";
+      let spoken = question.title;
       let prompt = decoded,
         recovered = false,
         protectReplay = false;
       while (!signal.aborted) {
-        let text;
+        let turn;
         try {
-          text = await listen(
+          turn = await listen(
             session,
             signal,
             (heard, level, thinking, waiting, playing, transcribing) => {
@@ -190,7 +204,8 @@ export default function VoiceQuestion({
               mouth.current?.style.setProperty("--open", String(level)),
             prompt,
             () => {
-              setReadingTime((prompt?.duration ?? 1.4) * 1000);
+              if (prompt === decoded) setReadingTime((prompt?.duration ?? 1.4) * 1000);
+              void presence();
               setState("speaking");
             },
             !recovered,
@@ -209,7 +224,10 @@ export default function VoiceQuestion({
         }
         prompt = undefined;
         signal.throwIfAborted();
-        if (text && isQuestionEcho(text, question.title)) {
+        let { text } = turn;
+        if (turn.preceding) held = [held, turn.preceding].filter(Boolean).join(" ");
+        if (text && (isQuestionEcho(text, question.title) || isQuestionEcho(text, spoken))) {
+          spoken = question.title;
           prompt = protectReplay ? undefined : decoded;
           protectReplay = true;
           if (!prompt)
@@ -218,7 +236,24 @@ export default function VoiceQuestion({
             );
           continue;
         }
+        const intent = requestsRepeat(text) ? undefined : conversationIntent(text);
+        if (intent) {
+          setState("replying");
+          if (intent === "presence") {
+            spoken = "Sí, te escucho. Cuéntame, te sigo.";
+            setNotice(spoken);
+            prompt = await presence();
+          } else {
+            const reply = await post("speak", { reply: "inquiry", inquiry: text });
+            spoken = decodeURIComponent(reply.headers.get("x-hualy-reply") || "");
+            setNotice(spoken);
+            prompt = await session.context.decodeAudioData(await reply.arrayBuffer());
+          }
+          signal.throwIfAborted();
+          continue;
+        }
         if (text && requestsRepeat(text)) {
+          spoken = question.title;
           protectReplay = true;
           prompt = decoded;
           if (prompt) {
@@ -231,6 +266,7 @@ export default function VoiceQuestion({
           continue;
         }
         if (text) {
+          text = [held, text].filter(Boolean).join(" ");
           session.rememberInput();
           setNotice("");
           setDraft(text);

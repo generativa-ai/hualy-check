@@ -144,7 +144,8 @@ export async function gateway(
         "content-type": "application/json",
         "x-hualy-gateway": token!,
       };
-      if (action === "report" || action === "context" || action === "answers") {
+      if (action === "report" || action === "context" || action === "answers" ||
+          (action === "speak" && payload.reply === "inquiry")) {
         headers["x-hualy-ai-envelope"] = env.HUALY_AI_ENVELOPE || "";
         headers["x-hualy-model"] = env.OPENAI_MODEL || "gpt-4.1-mini";
       }
@@ -177,6 +178,7 @@ export async function gateway(
         return new Response(r.body, {
           headers: {
             "content-type": "audio/mpeg",
+            ...(r.headers.has("x-hualy-reply") ? { "x-hualy-reply": r.headers.get("x-hualy-reply")! } : {}),
             "cache-control": "no-store",
           },
         });
@@ -191,7 +193,7 @@ export async function gateway(
       return data;
     }
     if (op === "speak") {
-      const audio = await edge(op, { question: b.question });
+      const audio = await edge(op, { question: b.question, reply: b.reply, inquiry: b.inquiry });
       if (!(audio instanceof Response))
         throw new Problem(503, "Audio no disponible.");
       return audio;

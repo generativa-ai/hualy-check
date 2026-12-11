@@ -14,6 +14,7 @@ import {
   interviewWithAI,
   enrichReport,
   rememberTurn,
+  answerInterviewInquiry,
 } from "../_shared/ai.ts";
 import { interviewProgress } from "../_shared/interview.ts";
 import { buildReport } from "../_shared/scoring.ts";
@@ -35,6 +36,8 @@ function directInterview(r: Row) {
 }
 type Payload = {
   question?: string;
+  reply?: string;
+  inquiry?: string;
   audio?: string;
   mime?: string;
   op: string;
@@ -276,14 +279,25 @@ Deno.serve(async (req) => {
         );
       await throttle("voice:" + r.id, 30, 3600);
       await throttle("voice:all", 1800, 86400);
-      return await interviewAudio(
+      let spoken = question.title;
+      if (b.op === "speak" && b.reply === "presence")
+        spoken = "Sí, te escucho. Cuéntame, te sigo.";
+      if (b.op === "speak" && b.reply === "inquiry") {
+        const inquiry = plain(b.inquiry, 350);
+        if (!inquiry) return stop(422, "Falta la consulta.");
+        spoken = await answerInterviewInquiry(question, inquiry, directInterview(r).answers, r.context, ai);
+      }
+      const result = await interviewAudio(
         b.op,
         key,
-        question.title,
+        spoken,
         b.audio,
         b.mime,
         Deno.env.get("ELEVENLABS_VOICE_ID"),
       );
+      if (b.op === "speak" && b.reply && result.ok)
+        result.headers.set("x-hualy-reply", encodeURIComponent(spoken));
+      return result;
     }
     if (b.op === "get") {
       const saved = !!(

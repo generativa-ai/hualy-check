@@ -19,3 +19,12 @@ test("distingue señal nula, ambiente tenue y fuga de audio del altavoz", () => 
   assert.equal(detector.sample(0.03, 0.08, 0, true).started, false);
   assert.equal(detector.sample(0.08, 0.19, 0.16).started, true);
 });
+
+test("un ventilador continuo permite iniciar y terminar un turno de voz", () => {
+  const detector = new VoiceDetection();
+  for (let i = 0; i < 40; i++)
+    assert.equal(detector.sample(0.008 + (i % 2) * 0.001, 0.045, 0).started, false);
+  detector.sample(0.026, 0.045, 0);
+  assert.equal(detector.sample(0.05, 0.045, 0).started, true);
+  assert.equal(detector.sample(0.009, 0.045, 0).active, false);
+});

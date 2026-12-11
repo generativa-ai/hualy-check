@@ -155,6 +155,29 @@ export async function interviewWithAI(
   }
   return { context: c, questions: qs };
 }
+export async function answerInterviewInquiry(
+  question: Question, inquiry: string, answers: Answers, context: Context | null,
+  config: () => Promise<AiConfig>,
+) {
+  const examples = {
+    source: "Piensa en cómo te encontró tu último cliente. ¿Fue por una recomendación, una búsqueda o una red social?",
+    volume: "Cuenta las personas que piden información en un mes típico. Una cifra aproximada está bien.",
+    response: "Piensa en la última consulta. ¿Cuánto pasó desde que llegó hasta que alguien le respondió?",
+    follow: "Por ejemplo, si alguien pidió un precio ayer y hoy sigue sin comprar, ¿qué hace tu equipo?",
+    challenge: "Piensa en una venta reciente que se complicó. ¿En qué momento se detuvo?",
+  };
+  try {
+    const reply = await interpret(await config(), "hualy_voice_reply", obj({ replica: str }),
+      "La persona te hizo una pregunta durante tu entrevista. Contéstala directamente en una o dos frases breves para decir en voz alta. Usa el contexto de esta entrevista, explica términos con un ejemplo si ayuda y vuelve al tema actual de forma natural. No contestes la entrevista en nombre de la persona. Si pregunta sobre otro tema, reconduce con amabilidad.",
+      { consulta: scrub(inquiry), preguntaActual: question.title, tema: question.id,
+        temasPendientes: answerIds.filter((id) => !answers[id]), negocio: context?.name },
+      140, 4200);
+    return plain(reply.replica, 350) || examples[question.id];
+  } catch {
+    return examples[question.id];
+  }
+}
+
 export async function rememberTurn(
   questions: Question[],
   previous: Answers,

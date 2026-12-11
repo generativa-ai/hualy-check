@@ -15,7 +15,8 @@ export async function interviewAudio(
     headers.set("content-type", "application/json");
     body = JSON.stringify({
       text: question,
-      model_id: "eleven_multilingual_v2",
+      model_id: "eleven_flash_v2_5",
+      language_code: "es",
     });
   } else {
     const formats: Record<string, string> = {

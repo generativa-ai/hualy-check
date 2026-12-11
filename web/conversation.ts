@@ -1,3 +1,5 @@
+import { conversationIntent } from "./conversationIntent";
+import { requestsRepeat } from "./repeatQuestion";
 import { endSilence } from "./turnTiming";
 import { VoiceDetection } from "./voiceDetection";
 const preferredMicrophone = "hualy.preferredMicrophone";
@@ -16,6 +18,7 @@ export class ConversationAudio {
   readonly context = new AudioContext();
   deviceId = rememberedInput();
   noiseSuppression = true;
+  presenceAudio?: AudioBuffer;
   private module?: Promise<void>;
   private mic?: MediaStream;
   constructor() {
@@ -188,7 +191,7 @@ export async function listen(
   prompt?: AudioBuffer,
   onSpeaking?: () => void,
   recoverSilentInput = false,
-): Promise<string> {
+): Promise<{ text: string; preceding: string }> {
   const mic = await audio.input(signal);
   signal.throwIfAborted();
   const ctx = audio.context;
@@ -248,6 +251,7 @@ export async function listen(
       pending = 0,
       closed = false;
     let text = "";
+    let aside = "";
     let uploads = Promise.resolve();
     function queueSegment() {
       if (!segmentVoiced) return;
@@ -260,7 +264,13 @@ export async function listen(
         .then(async () => {
           if (closed) return;
           const piece = (await transcribe(chunk)).trim();
-          if (piece) text = [text, piece].filter(Boolean).join(" ");
+          if (!piece) return;
+          if (conversationIntent(piece) || requestsRepeat(piece)) {
+            aside = piece;
+          } else {
+            aside = "";
+            text = [text, piece].filter(Boolean).join(" ");
+          }
         })
         .catch((error) => {
           if (!closed)
@@ -291,7 +301,7 @@ export async function listen(
     }
     function finish() {
       cleanup();
-      resolve(text);
+      resolve({ text: aside || text, preceding: aside ? text : "" });
     }
     function fail(error: string | Error) {
       cleanup();
@@ -439,7 +449,7 @@ export async function listen(
         speech && !detected && quiet >= rate * 0.9,
         waiting >= rate * 8 && !speech,
         !!playback,
-        pending > 0 && !detected && quiet >= rate * 1.5,
+        pending > 0 && !detected && quiet >= rate * 0.72,
       );
       if (
         !playback &&
@@ -472,11 +482,11 @@ export async function listen(
         acknowledged = true;
         acknowledge();
       }
-      if (quiet >= rate * 1.5 || length >= rate * 29.4) queueSegment();
+      if (quiet >= rate * 0.72 || length >= rate * 29.4) queueSegment();
       if (
         !pending &&
         !segmentVoiced &&
-        quiet / rate >= endSilence(text, longestPause)
+        quiet / rate >= endSilence(aside || text, longestPause)
       )
         finish();
     }

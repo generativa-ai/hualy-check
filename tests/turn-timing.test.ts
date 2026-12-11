@@ -8,3 +8,14 @@ test("distingue un cierre explícito de una vacilación y respeta el ritmo de la
   assert.ok(endSilence("Nos encuentran por Google y…", 0) > 10);
   assert.ok(endSilence("Nos encuentran por Google.", 5) > 5);
 });
+
+test("contesta el saludo rápidamente y conserva las respuestas comerciales", async () => {
+  const { conversationIntent } = await import("../web/conversationIntent");
+  for (const phrase of ["Hola, hola, ¿me escuchas?", "¿Me oyes bien?", "Aló", "¿Sigues ahí?"]) {
+    assert.equal(conversationIntent(phrase), "presence", phrase);
+    assert.ok(endSilence(phrase, 0) < 1);
+  }
+  assert.equal(conversationIntent("¿A qué te refieres con consultas?"), "inquiry");
+  assert.equal(conversationIntent("Hola, casi todos llegan por Instagram."), undefined);
+  assert.ok(endSilence("Casi todos llegan por Instagram.", 0) < 2);
+});
