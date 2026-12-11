@@ -1,0 +1,134 @@
+.hiv {
+  --hiv-ink:#172a22;--hiv-green:#286348;--hiv-muted:#526459;--hiv-line:#d3ddcf;--hiv-paper:#fbfcf7;
+  width:min(100%,75rem);margin:0 auto;padding:clamp(2rem,5.1vw,4.55rem) clamp(1rem,4.5vw,4rem) clamp(3rem,7.5vw,6rem);
+  color:var(--hiv-ink);font-family:inherit;line-height:1.5;overflow-wrap:anywhere;box-sizing:border-box;
+}
+.hiv *,.hiv *::before,.hiv *::after {box-sizing:border-box}
+.hiv h1,.hiv h2,.hiv p,.hiv ol,.hiv ul {margin:0}
+.hiv :is(h1,h2,button,textarea) {font-family:inherit}
+.hiv h1,.hiv h2,.hiv strong {color:inherit}
+.hiv button:not(:disabled),.hiv summary,.hiv .hiv-choice {cursor:pointer}
+.hiv :is(button,a,textarea,summary):focus-visible {outline:3px solid #337747;outline-offset:3px}
+.hiv .hiv-header {display:flex;align-items:flex-end;justify-content:space-between;gap:1.25rem;margin-bottom:clamp(1.3rem,3vw,2.2rem)}
+.hiv .hiv-eyebrow,.hiv .hiv-topic,.hiv .hiv-sidebar-label {display:inline-flex;align-items:center;gap:.43rem;font-size:.88rem;font-weight:650;color:var(--hiv-green);line-height:1.4}
+.hiv .hiv-header h1 {margin:.3rem 0 0;color:var(--hiv-ink);font-size:clamp(2.25rem,4.7vw,4.35rem);letter-spacing:-.068em;font-weight:600;line-height:1.07}
+.hiv .hiv-progress {width:clamp(8rem,19vw,13rem);flex:none;color:var(--hiv-muted);font-size:.92rem}
+.hiv .hiv-progress strong {color:var(--hiv-ink);font-variant-numeric:tabular-nums}
+.hiv .hiv-track {display:flex;gap:.25rem;margin:.42rem 0 .24rem}
+.hiv .hiv-track i {flex:1;height:.27rem;background:#d9e1d3;border-radius:2rem}
+.hiv .hiv-track i[data-active] {background:#3f7952}
+.hiv .hiv-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(15rem,.4fr);gap:clamp(1rem,2.5vw,2rem);align-items:start}
+.hiv .hiv-main,.hiv .hiv-sidebar {min-width:0}
+.hiv .hiv-consultant {display:flex;align-items:flex-start;gap:.78rem;border:1px solid #cfddc8;border-radius:1rem;background:#edf4e5;padding:1rem clamp(.95rem,2vw,1.45rem)}
+.hiv .hiv-avatar {display:grid;place-items:center;flex:none;color:#cef69c;background:#244a32;border-radius:.68rem;width:2.55rem;height:2.55rem}
+.hiv .hiv-consultant>div,.hiv .hiv-consultant>details {flex:1;min-width:0}
+.hiv .hiv-consultant strong {font-size:.87rem;font-weight:670;color:var(--hiv-green)}
+.hiv .hiv-consultant p {max-width:70ch;margin:.16rem 0 0;font-size:1rem;line-height:1.54;color:#2f4835}
+.hiv .hiv-consultant summary,.hiv .hiv-sources summary {list-style:none}
+.hiv .hiv-consultant summary::-webkit-details-marker,.hiv .hiv-sources summary::-webkit-details-marker {display:none}
+.hiv .hiv-consultant summary {min-height:2.55rem;display:flex;justify-content:space-between;align-items:center;gap:.55rem}
+.hiv .hiv-consultant summary svg,.hiv .hiv-sources summary svg {transition:transform .16s ease;flex:none}
+.hiv .hiv-consultant details[open] summary svg,.hiv .hiv-sources[open] summary svg {transform:rotate(180deg)}
+.hiv .hiv-ai-notice,.hiv .hiv-error {display:flex;align-items:flex-start;gap:.45rem;color:#735427;font-size:.89rem;line-height:1.48}
+.hiv .hiv-ai-notice {margin:.55rem .12rem 0}
+.hiv .hiv-ai-notice svg,.hiv .hiv-error svg {flex:none;margin-top:.14rem}
+.hiv .hiv-question-card {min-width:0;margin:.85rem 0 0;padding:clamp(1.15rem,3vw,2.25rem);border:1px solid var(--hiv-line);background:#fff;border-radius:1.24rem;box-shadow:0 .3rem 1.1rem -.86rem #284a304d;animation:hiv-question-in .28s ease-out}
+.hiv .hiv-question-card:first-child {margin-top:0}
+.hiv .hiv-topic {color:var(--hiv-muted);font-weight:570}
+.hiv .hiv-question-card h2 {max-width:27ch;margin:.46rem 0 1.15rem;color:var(--hiv-ink);font-size:clamp(1.45rem,2.7vw,2.4rem);font-weight:580;letter-spacing:-.055em;line-height:1.15;text-wrap:balance;scroll-margin-top:5rem}
+.hiv .hiv-question-card h2:focus {outline:none}
+.hiv .hiv-options {border:0;margin:0;padding:0;min-width:0}
+.hiv .hiv-sr,.hiv .hiv-choice input {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.hiv .hiv-option-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.49rem}
+.hiv .hiv-choice {position:relative;min-width:0;display:block}
+.hiv .hiv-choice-face {height:100%;min-height:2.82rem;display:flex;align-items:center;gap:.58rem;border:1px solid #cbd6c7;padding:.56rem .75rem;border-radius:.6rem;color:var(--hiv-ink);font-size:.95rem;font-weight:545;line-height:1.35;background:#fbfcf8;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease}
+.hiv .hiv-choice-face i {display:grid;place-items:center;flex:none;width:1rem;height:1rem;border:1.3px solid #90a18e;border-radius:50%;background:#fff;color:#fff}
+.hiv .hiv-choice:hover .hiv-choice-face {border-color:#86a382;background:#f2f7ed}
+.hiv .hiv-choice input:focus-visible + .hiv-choice-face {outline:3px solid #337747;outline-offset:2px}
+.hiv .hiv-choice input:checked + .hiv-choice-face {border-color:#56835e;background:#eaf3e4;box-shadow:inset 0 0 0 1px #56835e}
+.hiv .hiv-choice input:checked + .hiv-choice-face i {background:#3d714d;border-color:#3d714d}
+.hiv .hiv-choice input:disabled + .hiv-choice-face,.hiv .hiv-options:disabled label {cursor:default}
+.hiv .hiv-skip-options {display:flex;flex-wrap:wrap;gap:.42rem;margin:.68rem 0 .94rem}
+.hiv .hiv-choice-subtle .hiv-choice-face {gap:.38rem;min-height:2rem;padding:.28rem .65rem;border-radius:6rem;font-size:.85rem;font-weight:550;background:transparent;color:#4a5e50}
+.hiv .hiv-choice-subtle .hiv-choice-face i {width:.81rem;height:.81rem}
+.hiv .hiv-choice-subtle .hiv-choice-face i svg {width:.63rem;height:.63rem}
+.hiv .hiv-custom {padding-top:.8rem;border-top:1px solid #e0e6db}
+.hiv .hiv-custom>div {display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.hiv .hiv-custom label {display:inline-flex;align-items:center;gap:.4rem;color:#364c3d;font-weight:620;font-size:.9rem}
+.hiv .hiv-custom>div>span {font-variant-numeric:tabular-nums;font-size:.76rem;color:var(--hiv-muted)}
+.hiv .hiv-custom textarea {display:block;resize:vertical;width:100%;min-height:3.85rem;max-height:12rem;margin-top:.35rem;border:1px solid #cbd6c7;border-radius:.63rem;background:#fff;padding:.62rem .76rem;color:var(--hiv-ink);font-size:1rem;line-height:1.4}
+.hiv .hiv-custom textarea::placeholder {color:#6d7d6f}
+.hiv .hiv-custom textarea:disabled {background:#f5f7f1;color:var(--hiv-muted)}
+.hiv .hiv-error {margin:.7rem 0 0;padding:.52rem .63rem;border-radius:.46rem;background:#faefe3;color:#81491e}
+.hiv .hiv-submit {margin-top:1rem;display:flex;justify-content:flex-end;gap:.55rem;align-items:center}
+.hiv .hiv-primary {display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.77rem;border:1px solid var(--hiv-ink);border-radius:.65rem;padding:.55rem 1.05rem;background:var(--hiv-ink);color:#f7faee;text-align:center;font-size:.95rem;font-weight:640;line-height:1.3;transition:background .18s ease}
+.hiv .hiv-primary:hover:not(:disabled) {background:#2b4a34}
+.hiv .hiv-primary:disabled {background:#e2e8dc;border-color:#d4dece;color:#586959;cursor:not-allowed}
+.hiv .hiv-spinner {animation:hiv-spin .7s linear infinite}
+.hiv .hiv-business {position:relative;isolation:isolate;overflow:hidden;padding:1.25rem 1.27rem;background:radial-gradient(ellipse at 100% 0%,#405b40,transparent 70%),#1b3627;color:#f3f7eb;border:1px solid #28452f;border-radius:1rem}
+.hiv .hiv-business::before {content:"";position:absolute;z-index:-1;inset:0;background-image:linear-gradient(#e8f9c90a 1px,transparent 1px),linear-gradient(90deg,#e8f9c90a 1px,transparent 1px);background-size:1.2rem 1.2rem;mask-image:linear-gradient(125deg,transparent,#000);pointer-events:none}
+.hiv .hiv-sidebar-label {font-size:.83rem;color:#c3dfad}
+.hiv .hiv-business h2 {margin:.43rem 0 .3rem;font-size:clamp(1.38rem,2vw,2rem);font-weight:590;line-height:1.15;letter-spacing:-.05em}
+.hiv .hiv-domain {display:flex;align-items:center;gap:.37rem;color:#dce7d5;font-size:.88rem}
+.hiv .hiv-domain svg {flex:none}
+.hiv .hiv-industry {margin-top:.4rem;color:#cfdec6;font-size:.88rem}
+.hiv .hiv-sources,.hiv .hiv-source-state {margin-top:.88rem;padding-top:.62rem;border-top:1px solid #a9c19c52;color:#d9e8d1;font-size:.84rem}
+.hiv .hiv-sources summary {display:flex;align-items:center;justify-content:space-between;gap:.4rem;min-height:1.6rem}
+.hiv .hiv-sources ul {list-style:none;margin:.3rem 0 0;padding:0}
+.hiv .hiv-sources li+li {margin-top:.26rem}
+.hiv .hiv-sources a {color:#d8efbf;display:inline-flex;gap:.25rem;align-items:center;text-decoration:underline;text-decoration-color:#8ba97f;text-underline-offset:2px}
+.hiv .hiv-sources a svg {flex:none}
+.hiv .hiv-business :is(a,summary):focus-visible {outline-color:#b8e78d}
+.hiv .hiv-history {min-width:0;margin-top:.8rem;padding:1.05rem .85rem 1rem;border:1px solid var(--hiv-line);background:var(--hiv-paper);border-radius:1rem}
+.hiv .hiv-history h2 {margin:0 .35rem .48rem;font-size:1.02rem;font-weight:660;letter-spacing:-.024em}
+.hiv .hiv-history ol {display:grid;grid-template-columns:minmax(0,1fr);gap:.13rem;list-style:none;padding:0}
+.hiv .hiv-history li {min-width:0}
+.hiv .hiv-history button {display:flex;align-items:center;gap:.54rem;width:100%;min-height:2.61rem;padding:.34rem .38rem;text-align:left;border:1px solid transparent;background:transparent;border-radius:.52rem;color:var(--hiv-ink)}
+.hiv .hiv-history button[aria-current=step] {background:#ecf2e3;border-color:#d2dec9}
+.hiv .hiv-history button:hover:enabled {background:#edf3e5}
+.hiv .hiv-history button:disabled {color:#617162}
+.hiv .hiv-step-symbol {flex:none;display:grid;place-items:center;width:1.52rem;height:1.52rem;border:1px solid #c6d1bf;border-radius:50%;font-size:.77rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.hiv .hiv-history button[aria-current=step] .hiv-step-symbol {background:#345b3e;border-color:#345b3e;color:#fff}
+.hiv .hiv-step-symbol[data-done] {background:#e2edd9;color:#497347}
+.hiv .hiv-step-label {min-width:0;display:flex;flex-direction:column;gap:.04rem;line-height:1.28}
+.hiv .hiv-step-label strong {font-size:.86rem;font-weight:600}
+.hiv .hiv-step-label small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.77rem;color:var(--hiv-muted)}
+.hiv .hiv-edit-icon {flex:none;margin-left:auto;color:#617161}
+.hiv .hiv-prev {margin-right:auto;color:var(--hiv-green);display:inline-flex;align-items:center;gap:.35rem;border:0;background:transparent;min-height:2.65rem;padding:.34rem .1rem;font-size:.9rem;font-weight:620;text-underline-offset:3px}
+.hiv .hiv-prev:hover:enabled {text-decoration:underline}
+.hiv .hiv-prev:disabled {color:#68776a}
+@keyframes hiv-question-in {from{opacity:.75;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@keyframes hiv-spin {to{transform:rotate(360deg)}}
+@media(max-width:54rem) {
+  .hiv .hiv-layout {grid-template-columns:minmax(0,1fr) minmax(12rem,.41fr);gap:1rem}
+  .hiv .hiv-question-card {padding:1.25rem}
+  .hiv .hiv-choice-face {padding:.52rem .62rem}
+}
+@media(max-width:43rem) {
+  .hiv .hiv-layout {grid-template-columns:1fr}
+  .hiv .hiv-sidebar {display:grid;grid-template-columns:.85fr 1.15fr;gap:.65rem;align-items:start}
+  .hiv .hiv-history {margin-top:0}
+  .hiv .hiv-header {align-items:flex-start;flex-direction:column;gap:1rem}
+  .hiv .hiv-progress {width:100%;font-size:.86rem}
+  .hiv .hiv-header h1 {font-size:clamp(2.25rem,8vw,3.5rem)}
+  .hiv .hiv-question-card h2 {max-width:none;font-size:clamp(1.4rem,4.8vw,1.94rem);line-height:1.2}
+}
+@media(max-width:30rem) {
+  .hiv {padding-right:1rem;padding-left:1rem}
+  .hiv .hiv-sidebar {grid-template-columns:minmax(0,1fr);gap:.8rem}
+  .hiv .hiv-history {grid-row:1}
+  .hiv .hiv-question-card {padding:1.05rem .95rem}
+  .hiv .hiv-option-grid {grid-template-columns:1fr}
+  .hiv .hiv-choice-face {min-height:2.76rem}
+  .hiv .hiv-choice-subtle .hiv-choice-face {min-height:2.15rem}
+  .hiv .hiv-consultant {gap:.54rem;padding:.78rem}
+  .hiv .hiv-avatar {width:2.05rem;height:2.05rem;border-radius:.54rem}
+  .hiv .hiv-avatar svg {width:1.45rem}
+  .hiv .hiv-consultant summary {min-height:2rem}
+  .hiv .hiv-consultant p {font-size:.96rem}
+  .hiv .hiv-submit {flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce) {
+  .hiv .hiv-question-card,.hiv .hiv-spinner {animation:none}
+  .hiv .hiv-choice-face,.hiv .hiv-primary,.hiv .hiv-consultant summary svg,.hiv .hiv-sources summary svg {transition:none}
+}

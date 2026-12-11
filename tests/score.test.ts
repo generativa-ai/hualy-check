@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {aggregate,buildReport,matchFor} from '../supabase/functions/_shared/scoring';
+import {baseContext,followBand,responseBand,questions} from '../supabase/functions/_shared/interview';
+import {extractPage} from '../src/extract';
+import {cleanUrl,publicAddress,safeReadPath,readPublicPage} from '../src/net';
+const lead=extractPage('<html><head><title>Estudio Sur</title><meta name="description" content="Diseño de oficinas para empresas que buscan un espacio a medida."></head><body><h1>Diseño de oficinas</h1><h2>Servicios de interiorismo</h2><p>Diseñamos oficinas a medida para empresas. El equipo acompaña el proyecto desde la consulta inicial hasta la entrega.</p><a href="https://wa.me/55512345">Cotizar por WhatsApp</a><a href="/servicios">Servicios</a></body></html>','https://estudiosur.com/');
+const shop=extractPage('<html><head><title>Tienda Norte</title></head><body><h1>Café de origen</h1><p>Selecciona tu café de especialidad, el formato y la molienda para recibir el pedido en casa.</p><a href="/producto/cafe">Ver producto</a><a href="?add-to-cart=2">Añadir al carrito</a><span>12 €</span><p>Ofrecemos un servicio de compra directa para disfrutar cada mañana.</p></body></html>','https://tiendanorte.com/');
+test('sopesa únicamente las dimensiones evaluadas y exige cobertura y diversidad',()=>{
+  assert.equal(aggregate([{weight:20,score:0},{weight:20,score:null},{weight:20,score:100},{weight:10,score:50}]).score,50);
+  assert.deepEqual(aggregate([{weight:20,score:null},{weight:20,score:0}]),{score:null,coverage:20,classification:'Evidencia insuficiente'});
+  assert.equal(aggregate([{weight:15,score:0},{weight:15,score:0},{weight:20,score:0}]).score,0);
+});
+test('la tienda y la empresa de cotizaciones reciben entrevistas y matches distintos',()=>{
+  const l=baseContext([lead],null,lead.url),s=baseContext([shop],null,shop.url);
+  assert.equal(l.model,'leads');assert.equal(s.model,'store');assert.match(questions(s)[3].title,/carrito/);
+  const a={source:'Publicidad digital',volume:'Entre 70 y 199',response:'El mismo día',follow:'Seguimiento manual ocasional',challenge:'Calificar prospectos'};
+  assert.equal(matchFor(l,[lead],a,null).level,'Alta');assert.equal(matchFor(s,[shop],{...a,source:'Tráfico directo'},null).level,'Baja');
+  const report=buildReport([lead],l,a,null);assert.equal(report.actions.length,6);assert.equal(report.dimensions.length,6);
+  assert.equal(report.match.level,matchFor(l,[lead],a,null).level);assert.equal(shop.next.some(t=>t.url.includes('add-to-cart')),false);
+});
+test('sin sitio o con respuestas desconocidas no inventa cifras',()=>{
+  const c=baseContext([],{name:'Ejemplo',description:'Asesoría empresarial',channels:'Correo',model:'leads'},lead.url);
+  const r=buildReport([],c,{follow:'No aplica',response:'No lo sé'},null);assert.equal(r.coverage,0);assert.equal(r.score,null);
+  assert(r.dimensions.every(d=>d.score===null));assert.equal(followBand('No utilizamos CRM'),null);assert.equal(responseBand('En 20 minutos'),80);
+});
+test('valida destinos y redirecciones de manera local, sin enviar tráfico de prueba',async()=>{
+  for(const v of ['localhost','https://127.0.0.1','https://user:pass@estudiosur.com','ftp://tiendanorte.com','https://intranet.local','https://estudiosur.com:8080'])assert.throws(()=>cleanUrl(v));
+  for(const addr of ['0.0.0.0','10.0.0.1','169.254.1.1','::1','::ffff:127.0.0.1','2002:a00::1','fc00::1'])assert.equal(publicAddress(addr),false);
+  assert.equal(publicAddress('1.1.1.1'),true);
+  assert.equal(safeReadPath(new URL('https://tiendanorte.com/?add-to-cart=4')),false);
+  let requested=0;await assert.rejects(readPublicPage(lead.url,async()=>{requested++;return new Response(null,{status:302,headers:{location:'http://127.0.0.1/'}})}));
+  assert.equal(requested,1);
+});
+test('reconoce el carrito lateral de una tienda aunque no enlace a checkout',()=>{
+  const p=extractPage('<html><body><h1>Café de origen</h1><p>Nuestra tienda ofrece una selección de cafés, distintos formatos y molienda para preparar el pedido en casa.</p><a href="/products/cafe">Café del mes</a><aside><h2>Tu carrito de la compra</h2><p>Tu carrito está vacío.</p></aside></body></html>',shop.url);
+  assert.equal(baseContext([p],null,p.url).model,'store');
+});

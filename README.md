@@ -1,0 +1,63 @@
+# Hualy Score
+
+Evaluador de preparación comercial en español. Lee un máximo de cinco páginas, entrevista a la empresa y entrega un diagnóstico sin registro. El formulario de captación aparece después del resultado. El ejemplo de Estudio Nopal es ficticio y se identifica en la interfaz.
+
+## Ejecución
+
+Requiere Node 22 y un proyecto Supabase con la migración y la Edge Function instaladas. El checkout de la presentación utiliza el proyecto Hualy-check-my-business. Las credenciales locales están en .env.local, fuera de Git.
+
+~~~sh
+npm ci
+npm run dev
+~~~
+
+La vista local se sirve en http://127.0.0.1:4173. PORT y HUALY_LISTEN permiten cambiar el puerto y la interfaz.
+
+~~~sh
+npm run check
+npm test
+npm run build
+~~~
+
+El build genera el frontend React, el servidor local y el Worker ESM de Sites. La configuración de hosting vive en .openai/hosting.json. Los pesos y tipos compartidos están en supabase/functions/_shared/types.ts. El texto del agente y la rúbrica están separados de las vistas para incorporar más idiomas.
+
+## Supabase y OpenAI
+
+1. Aplica supabase/migrations al proyecto de destino y despliega supabase/functions/diagnostico. La función autentica al servidor mediante una credencial privada antes de ejecutar operaciones. La verificación JWT de la pasarela de Supabase se configura en supabase/config.toml.
+2. Genera un valor aleatorio de 32 bytes codificado en hexadecimal para HUALY_GATEWAY_TOKEN. Guarda su resumen SHA-256 hexadecimal en la fila id=1 de public.hualy_gateway. El original pertenece al entorno privado del servidor web.
+3. Configura SUPABASE_URL y HUALY_GATEWAY_TOKEN en el servidor. Configura OPENAI_API_KEY como secreto nativo de la Edge Function. OPENAI_MODEL permite cambiar el modelo compatible con Responses y salidas estructuradas. La función usa gpt-4.1-mini por defecto.
+4. El despliegue de la presentación usa la alternativa HUALY_AI_ENVELOPE. El script scripts/seal-config.mjs cifra la clave local con AES‑GCM. El valor cifrado y el secreto de la pasarela se inyectan desde el entorno de hosting. La función abre el valor después de autenticar la solicitud. Rotar el secreto de la pasarela requiere regenerar el valor cifrado.
+5. La conexión a Postgres usa los secretos de servicio del runtime de Supabase. La aplicación de navegador solo llama a rutas de su propio origen. Las cuatro tablas tienen RLS y se restringen al rol de servicio.
+
+## Criterios del diagnóstico
+
+Las cuatro dimensiones de evidencia web tienen cuatro criterios cada una, definidos en scoring.ts. Cada criterio observado aporta 25 puntos a su dimensión. Los criterios se adaptan a venta asistida o compra directa. Cuando se lee una sola página sin señales para una dimensión se registra como pendiente. Las dimensiones de respuesta y seguimiento usan tramos fijos derivados de las respuestas declaradas. Las respuestas desconocidas o no interpretables mantienen el valor ausente.
+
+El resultado es la suma de cada puntaje por su peso dividida por el peso total evaluado. Se exige un mínimo de tres dimensiones y 50% de cobertura. Con evidencia menor se muestran hallazgos y acciones sin score global. La evaluación describe la muestra visitada. La IA personaliza el contexto, las preguntas y el plan. Si falla el proveedor, la pantalla identifica el uso de la rúbrica de respaldo.
+
+Hualy Match se calcula aparte, con señales del modelo de venta, WhatsApp, consultas, atención, publicidad y seguimiento. El sistema no infiere tasas de conversión ni mide tiempos de respuesta mediante contactos de prueba.
+
+## Captación y configuración comercial
+
+Las evaluaciones, evidencia de páginas, respuestas, contexto y recomendaciones se guardan en hualy_assessments. Los contactos se guardan en hualy_leads. La casilla comercial comienza desmarcada y se guarda por separado. El formulario entrega un enlace privado y el plan descargable en texto. El resumen que decide compartir el usuario contiene únicamente el dominio, la clasificación, los puntajes y la cobertura.
+
+La alta compatibilidad permite solicitar el descuento del 50% del primer mes. Sin un enlace de ventas personalizado, se registra la solicitud en Supabase y la interfaz confirma su recepción. Estos valores opcionales se configuran en el entorno del servidor de la aplicación.
+
+| Variable | Uso |
+| --- | --- |
+| HUALY_OFFER_URL | Destino HTTPS para continuar tras solicitar el descuento |
+| HUALY_INFO_URL | Destino para conocer la solución comercial |
+| HUALY_OFFER_TERMS | Condiciones que se muestran antes de solicitar la oferta |
+| HUALY_LEAD_WEBHOOK_URL | Destino HTTPS opcional para avisar del guardado, con el consentimiento declarado. Supabase conserva el registro principal si falla el envío |
+
+## Verificación
+
+npm test comprueba ponderación, ausencia de evidencia, entrevistas por modelo, señales de compra y validación de destinos con transporte simulado. Para repetir la prueba con dos negocios reales y respuestas operativas de prueba:
+
+~~~sh
+node --env-file=.env.local --import tsx scripts/check-live.mjs
+~~~
+
+Se puede pasar la URL de un despliegue como argumento. La prueba crea dos evaluaciones privadas en el proyecto conectado, usa OpenAI y comprueba la recuperación y la proyección compartible. El rastreador realiza únicamente lecturas de páginas. En el servidor local fija la conexión a una IP pública validada y verifica el nombre TLS. En Sites combina comprobación DNS y el acceso de Workers a Internet público. Cada redirección se valida y se excluyen rutas de cuenta, pago y mutaciones de carrito.
+
+La consulta de reseñas externas, la voz, la exportación PDF y el historial multiusuario quedan fuera de esta primera versión.

@@ -26,9 +26,9 @@ export function extractPage(html:string,address:string):Page{
   $('script,style,noscript,template,svg,iframe,[hidden],[aria-hidden="true"]').remove();
   const heading=plain($('h1').first().text(),165);
   const headings=$('h1,h2,h3').map((_,e)=>plain($(e).text(),125)).get().filter(Boolean).slice(0,18);
-  const body=plain(($('body').length?$('body'):$.root()).text(),65000);
+  const body=plain($('body').length?$('body').text():$.root().text(),65000);
   const semantic=[$('main').first(),$('[role="main"]').first(),$('article').first(),$('body').first()].find(el=>el.length&&plain(el.text(),200).length>35);
-  const paragraphs=(semantic||$.root()).find('p,h1,h2,h3,li').map((_,e)=>plain($(e).text(),300)).get().filter(x=>x.length>20).slice(0,38);
+  const paragraphs=(semantic?semantic.find('p,h1,h2,h3,li'):$('p,h1,h2,h3,li')).map((_,e)=>plain($(e).text(),300)).get().filter(x=>x.length>20).slice(0,38);
   const excerpt=plain(paragraphs.join(' · ')||body,1850);
   if(body.length<120||/checking your browser|just a moment\.\.\.|attention required!|access denied|verifying you are human/i.test(title+' '+heading))throw Error('El sitio no publicó suficiente contenido legible.');
   if(heading.length>=10&&!/^(inicio|home|bienvenid[oa]s?|welcome)[\s!.]*$/i.test(heading))set('heading',heading);
@@ -57,6 +57,7 @@ export function extractPage(html:string,address:string):Page{
     if(socialHosts.test(target.hostname)){channel('Red social',target.origin+target.pathname);set('social','Enlace a '+target.hostname)}
     if((/^(?:www\.)?google\.[a-z.]+$/.test(target.hostname)&&target.pathname.startsWith('/maps'))||['maps.app.goo.gl','maps.google.com','g.page'].includes(target.hostname)){channel('Google Maps',target.origin+target.pathname);set('maps','Enlace a Google Maps')}
     if(!sameBusiness(url,target))return;
+    if(functional&&(/\/(?:cart|carrito|cesta|checkout)(?:\/|$)/i.test(target.pathname)||target.searchParams.has('add-to-cart')))set('cart','Enlace al carrito de compra');
     if(/contact/.test(label+' '+target.pathname)&&functional)set('contact',raw||'Página de contacto');
     if(/preguntas-frecuentes|\/faq\b/.test(target.pathname))set('faq',raw||'Preguntas frecuentes');
     if(/devoluci|garantia|return-policy/.test(fold(target.pathname)))set('policy',raw||'Política comercial');
@@ -66,9 +67,10 @@ export function extractPage(html:string,address:string):Page{
     const p=priority(fold(clean.pathname+' '+raw));
     if(p&&!candidates.some(c=>c.url===clean.href))candidates.push({url:clean.href,label:raw||clean.pathname,priority:p});
   });
-  $('form').each((_,el)=>{const e=$(el);if(e.find('textarea').length||e.find('input[type=email],input[type=tel]').length&&!/newsletter|suscri|subscribe|boletin|login|search/.test(fold((e.attr('class')||'')+' '+e.text()))){set('form','Formulario de contacto visible');const fields=e.find('input:not([type=hidden]):not([type=submit]),select,textarea').length;if(fields)set('formFields',String(fields))}});
+  $('form').each((_,el)=>{const e=$(el);if(/\/cart(?:\/add)?(?:\.js)?\/?$/i.test(e.attr('action')||''))set('cart','Formulario de carrito publicado');if(e.find('textarea').length||e.find('input[type=email],input[type=tel]').length&&!/newsletter|suscri|subscribe|boletin|login|search/.test(fold((e.attr('class')||'')+' '+e.text()))){set('form','Formulario de contacto visible');const fields=e.find('input:not([type=hidden]):not([type=submit]),select,textarea').length;if(fields)set('formFields',String(fields))}});
   if(!signals.email){const m=body.match(email);if(m){set('email','Correo comercial publicado');channel('Correo',m[0])}}
   if(!signals.phone){const m=body.match(phone);if(m){set('phone','Número de contacto publicado');channel('Teléfono',m[0])}}
-  if(!signals.cart&&/shopping cart|mi carrito|a[nñ]adir al carrito|agregar al carrito/i.test(body))set('cart','Carrito visible en el sitio');
+  const drawerText=$('h1,h2,h3,[role=dialog],.cart-empty').map((_,n)=>plain($(n).text(),150)).get().find(x=>/^(?:(?:mi|tu|el) )?carrito(?: de (?:la )?compra| est[áa] vac[ií]o)?[.!]?$/i.test(x));
+  if(!signals.cart&&(drawerText||/shopping cart|(?:mi|tu) carrito|a[nñ]adir al carrito|agregar al carrito/i.test(body)))set('cart',drawerText||'Carrito visible en el sitio');
   return {url:url.href,title,brand,heading,headings,description,excerpt,signals,channels,next:candidates.sort((a,b)=>b.priority-a.priority).slice(0,12)};
 }
