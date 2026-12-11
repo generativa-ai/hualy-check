@@ -7,25 +7,21 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
   Check,
-  CheckCircle2,
-  CircleMinus,
   Copy,
   Download,
-  FileSearch,
   Globe2,
   KeyRound,
   Link2,
   LoaderCircle,
   LockKeyhole,
-  ScanLine,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
 import { example } from "virtual:hualy-example";
 import type { Manual, View } from "../supabase/functions/_shared/types";
+import { Presence, InterviewIntro } from "./Presence";
+import VoiceQuestion from "./VoiceQuestion";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
 import Interview from "./Interview";
@@ -37,6 +33,7 @@ type Screen =
   | "landing"
   | "work"
   | "manual"
+  | "intro"
   | "interview"
   | "report"
   | "example"
@@ -52,29 +49,6 @@ type Summary = {
   dimensions: { label: string; score: number | null }[];
 };
 type Config = { terms: string; infoUrl: string };
-const stages = [
-  {
-    title: "Explorando tu negocio",
-    detail: "Leyendo la página principal de tu sitio.",
-    Icon: Globe2,
-  },
-  {
-    title: "Identificando tus puntos de contacto",
-    detail: "Revisando los enlaces comerciales disponibles.",
-    Icon: FileSearch,
-  },
-  {
-    title: "Analizando tu propuesta comercial",
-    detail: "Relacionando las señales con las preguntas de tu entrevista.",
-    Icon: ScanLine,
-  },
-  {
-    title: "Evaluando la experiencia de tus potenciales clientes",
-    detail:
-      "Combinando las páginas y tus respuestas para construir el diagnóstico.",
-    Icon: Activity,
-  },
-];
 const remembered = () => {
   try {
     return sessionStorage.getItem("hualy-session") || "";
@@ -431,6 +405,7 @@ function App() {
   const [screen, setScreen] = useState<Screen>("landing"),
     [view, setView] = useState<View | null>(null),
     [index, setIndex] = useState(0),
+    [voice, setVoice] = useState(false),
     [stage, setStage] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -518,7 +493,8 @@ function App() {
           v.questions.findIndex((q) => !v.answers[q.id]),
         ),
       );
-      setScreen("interview");
+      setVoice(false);
+      setScreen(Object.keys(v.answers).length ? "interview" : "intro");
     }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -665,7 +641,11 @@ function App() {
   }
   const startAgain = () => home(),
     isLanding = screen === "landing",
-    current = stages[stage],
+    dark =
+      isLanding ||
+      screen === "work" ||
+      screen === "intro" ||
+      (screen === "interview" && voice),
     promoDone = Boolean(view?.saved && view?.promo_interest);
   return (
     <>
@@ -679,7 +659,7 @@ function App() {
       >
         Saltar al contenido
       </a>
-      <header className={isLanding ? "hs-header hs-header-dark" : "hs-header"}>
+      <header className={dark ? "hs-header hs-header-dark" : "hs-header"}>
         <div className="hs-nav">
           {isLanding ? (
             <BrandLogo variant="white" />
@@ -690,7 +670,7 @@ function App() {
                 onClick={startAgain}
                 aria-label="Hualy Score, inicio"
               >
-                <BrandLogo />
+                <BrandLogo variant={dark ? "white" : "color"} />
               </button>
               <nav aria-label="Navegación principal">
                 <button onClick={startAgain}>Nueva evaluación</button>
@@ -704,50 +684,23 @@ function App() {
         id="contenido"
         tabIndex={-1}
       >
-        {isLanding && (
-          <Landing onStart={start} busy={busy} error={error} />
-        )}
+        {isLanding && <Landing onStart={start} busy={busy} error={error} />}
         {screen === "work" && (
-          <section className="hs-focus">
-            <div className="hs-panel hs-work" role="status" aria-live="polite">
-              <div className="hs-scan">
-                <BrandIcon size={48} />
-              </div>
-              <p className="hs-overline">
-                {view ? new URL(view.url).hostname : "Hualy Score"}
-              </p>
-              <h1>{current?.title || "Recuperando el diagnóstico"}</h1>
-              <p>{current?.detail || "Consultando la evaluación guardada."}</p>
-              {current && (
-                <ol>
-                  {stages.map((step, i) => (
-                    <li
-                      className={i === stage ? "now" : i < stage ? "past" : ""}
-                      key={step.title}
-                    >
-                      {view?.manual && i < 2 ? (
-                        <CircleMinus size={19} />
-                      ) : i < stage ? (
-                        <CheckCircle2 size={19} />
-                      ) : i === stage ? (
-                        <LoaderCircle size={19} className="hs-spin" />
-                      ) : (
-                        <step.Icon size={19} />
-                      )}
-                      <span>
-                        {step.title}
-                        {view?.manual && i < 2
-                          ? i === 0
-                            ? " · Sitio inaccesible"
-                            : " · Sin evaluar"
-                          : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </section>
+          <Presence
+            view={stage < 0 ? null : view}
+            stage={stage}
+            token={auth.current}
+          />
+        )}
+        {screen === "intro" && view && (
+          <InterviewIntro
+            view={view}
+            start={(useVoice) => {
+              setVoice(useVoice);
+              setScreen("interview");
+              window.scrollTo(0, 0);
+            }}
+          />
         )}
         {screen === "error" && (
           <section className="hs-focus">
@@ -778,7 +731,36 @@ function App() {
         {screen === "manual" && view && (
           <ManualForm view={view} busy={busy} error={error} submit={manual} />
         )}
-        {screen === "interview" && view && (
+        {screen === "interview" && view && voice && view.questions[index] && (
+          <VoiceQuestion
+            key={view.id + view.questions[index].id}
+            question={view.questions[index]}
+            token={auth.current}
+            saved={view.answers[view.questions[index].id] || ""}
+            index={index}
+            total={view.questions.length}
+            busy={busy}
+            error={error}
+            submit={answer}
+            write={() => setVoice(false)}
+            previous={index ? () => setIndex(index - 1) : undefined}
+          />
+        )}
+        {screen === "interview" &&
+          view &&
+          !voice &&
+          view.voiceAvailable &&
+          typeof navigator.mediaDevices?.getUserMedia === "function" &&
+          typeof MediaRecorder !== "undefined" && (
+            <button
+              className="hs-secondary hv-mode"
+              onClick={() => setVoice(true)}
+              disabled={busy}
+            >
+              Continuar con voz
+            </button>
+          )}
+        {screen === "interview" && view && !voice && (
           <Interview
             key={view.id}
             view={view}
@@ -838,7 +820,9 @@ function App() {
           </section>
         )}
       </main>
-      <footer className={isLanding ? "hs-footer hs-footer-landing" : "hs-footer"}>
+      <footer
+        className={isLanding ? "hs-footer hs-footer-landing" : "hs-footer"}
+      >
         <div>
           {isLanding ? (
             remembered() && (
@@ -970,7 +954,9 @@ function App() {
               <p>
                 Hualy lee páginas públicas de tu negocio y combina las señales
                 con las respuestas que elijas dar. OpenAI procesa la
-                interpretación comercial y Supabase guarda la evaluación.
+                interpretación comercial y Supabase guarda la evaluación. Si
+                eliges la entrevista por voz, ElevenLabs recibe el audio para
+                transcribirlo. Hualy guarda la respuesta que confirmes.
               </p>
               <p>
                 El enlace privado da acceso al diagnóstico completo. Compartir

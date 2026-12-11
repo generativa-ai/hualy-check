@@ -1,7 +1,8 @@
+import { interviewAudio } from "../_shared/voice.ts";
 import {
   answerIds,
   plain,
-  publicView,
+  publicView as baseView,
   type Answers,
   type Manual,
   type Page,
@@ -16,7 +17,16 @@ declare const Deno: {
   env: { get: (key: string) => string | undefined };
   serve: (fn: (req: Request) => Promise<Response>) => void;
 };
+function publicView(r: Row) {
+  return {
+    ...baseView(r),
+    voiceAvailable: Boolean(Deno.env.get("ELEVENLABS_API_KEY")),
+  };
+}
 type Payload = {
+  question?: string;
+  audio?: string;
+  mime?: string;
   op: string;
   id?: string;
   token?: string;
@@ -189,8 +199,10 @@ Deno.serve(async (req) => {
       return response({ error: "Método no permitido." }, 405);
     const gate = req.headers.get("x-hualy-gateway") || "";
     await authenticate(gate);
+    const voiceUpload = req.headers.get("x-hualy-upload") === "voice";
     const raw = await req.text();
-    if (raw.length > 135000) stop(413, "Solicitud demasiado grande.");
+    if (raw.length > (voiceUpload ? 1400500 : 135000))
+      stop(413, "Solicitud demasiado grande.");
     const b = JSON.parse(raw) as Payload;
     if (!b || typeof b.op !== "string") stop(400, "Solicitud inválida.");
     const ip = plain(b.client, 72);
@@ -240,6 +252,27 @@ Deno.serve(async (req) => {
       });
     }
     const r = await own(b);
+    if (b.op === "speak" || b.op === "transcribe") {
+      phase(r, "interview", "done");
+      const question = r.questions.find((q) => q.id === b.question);
+      if (!question) return stop(422, "Pregunta desconocida.");
+      const key = Deno.env.get("ELEVENLABS_API_KEY");
+      if (!key)
+        return stop(
+          503,
+          "La voz de Hualy está temporalmente fuera de servicio.",
+        );
+      await throttle("voice:" + r.id, 30, 3600);
+      await throttle("voice:all", 1800, 86400);
+      return await interviewAudio(
+        b.op,
+        key,
+        question.title,
+        b.audio,
+        b.mime,
+        Deno.env.get("ELEVENLABS_VOICE_ID"),
+      );
+    }
     if (b.op === "get") {
       const saved = !!(
         await db(

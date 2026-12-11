@@ -1,5 +1,11 @@
 import { extractPage } from "./extract";
-import { cleanUrl, readPublicPage, safeReadPath, type Transport } from "./net";
+import {
+  cleanUrl,
+  readPublicPage,
+  safeReadPath,
+  sameBusiness,
+  type Transport,
+} from "./net";
 import { fingerprint } from "../supabase/functions/_shared/crypto";
 import type { Page } from "../supabase/functions/_shared/types";
 export type Env = {
@@ -36,7 +42,7 @@ const httpsLink = (value?: string) => {
     return "";
   }
 };
-async function readBody(req: Request) {
+async function readBody(req: Request, limit = 8500) {
   const reader = req.body?.getReader();
   if (!reader) return {};
   let size = 0;
@@ -47,7 +53,7 @@ async function readBody(req: Request) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 8500) {
+      if (size > limit) {
         await reader.cancel();
         throw new Problem(413, "La solicitud supera el tamaño permitido.");
       }
@@ -95,6 +101,9 @@ export async function gateway(
       throw new Problem(415, "Se requiere JSON.");
     if (
       ![
+        "speak",
+        "transcribe",
+        "preview-image",
         "start",
         "home",
         "more",
@@ -110,7 +119,7 @@ export async function gateway(
       ].includes(op)
     )
       throw new Problem(404, "Ruta desconocida.");
-    const b = await readBody(req),
+    const b = await readBody(req, op === "transcribe" ? 1400500 : 8500),
       supabase = env.SUPABASE_URL,
       token = env.HUALY_GATEWAY_TOKEN;
     if (!supabase || !token)
@@ -139,6 +148,7 @@ export async function gateway(
         headers["x-hualy-ai-envelope"] = env.HUALY_AI_ENVELOPE || "";
         headers["x-hualy-model"] = env.OPENAI_MODEL || "gpt-4.1-mini";
       }
+      if (action === "transcribe") headers["x-hualy-upload"] = "voice";
       const r = await fetch(endpoint, {
         method: "POST",
         headers,
@@ -159,6 +169,17 @@ export async function gateway(
           "El servicio devolvió una redirección inesperada.",
         );
       }
+      if (
+        action === "speak" &&
+        r.ok &&
+        r.headers.get("content-type")?.startsWith("audio/")
+      )
+        return new Response(r.body, {
+          headers: {
+            "content-type": "audio/mpeg",
+            "cache-control": "no-store",
+          },
+        });
       const data = await r.json().catch(() => ({}));
       if (!r.ok)
         throw new Problem(
@@ -168,6 +189,68 @@ export async function gateway(
             : "No se pudo comunicar con la función de diagnóstico.",
         );
       return data;
+    }
+    if (op === "speak") {
+      const audio = await edge(op, { question: b.question });
+      if (!(audio instanceof Response))
+        throw new Problem(503, "Audio no disponible.");
+      return audio;
+    }
+    if (op === "transcribe")
+      return json(
+        await edge(op, { question: b.question, audio: b.audio, mime: b.mime }),
+      );
+    if (op === "preview-image") {
+      const { view } = await edge("get");
+      const value = view.sources?.[0]?.previewImage;
+      if (!value) return new Response(null, { status: 404 });
+      const asset = cleanUrl(value);
+      const stem = new URL(asset.href);
+      stem.pathname = stem.pathname.replace(/\.(?:png|jpe?g|webp)$/i, "");
+      if (
+        asset.protocol !== "https:" ||
+        asset.search ||
+        !sameBusiness(cleanUrl(view.url), asset) ||
+        !/\.(?:png|jpe?g|webp)$/i.test(asset.pathname) ||
+        !safeReadPath(stem)
+      )
+        return new Response(null, { status: 404 });
+      const res = await transport(asset, AbortSignal.timeout(3500));
+      const type = res.headers.get("content-type")?.split(";")[0] || "";
+      const limit = 1000000;
+      if (
+        !res.ok ||
+        !["image/png", "image/jpeg", "image/webp"].includes(type) ||
+        Number(res.headers.get("content-length")) > limit ||
+        !res.body
+      ) {
+        await res.body?.cancel();
+        return new Response(null, { status: 404 });
+      }
+      const reader = res.body.getReader();
+      const chunks: BlobPart[] = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          size += value.length;
+          if (size > limit) {
+            await reader.cancel();
+            return new Response(null, { status: 413 });
+          }
+          chunks.push(new Uint8Array(value));
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      return new Response(new Blob(chunks, { type }), {
+        headers: {
+          "content-type": type,
+          "x-content-type-options": "nosniff",
+          "cache-control": "private, no-store",
+        },
+      });
     }
     if (op === "start") {
       let target: URL;

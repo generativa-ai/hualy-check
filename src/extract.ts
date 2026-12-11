@@ -36,6 +36,8 @@ export function extractPage(html: string, address: string): Page {
         n.name === "meta" &&
         names.includes(n.attribs.property || n.attribs.name),
     )?.attribs.content;
+  const theme = meta("theme-color") || "";
+  let review = "";
   const title = plain(text(all.find((n) => n.name === "title")), 180);
   const brand = plain(meta("og:site_name"), 100);
   const description = plain(meta("description", "og:description"), 380);
@@ -71,6 +73,11 @@ export function extractPage(html: string, address: string): Page {
             set("product", plain(item?.name, 120));
           if (/LocalBusiness|Organization/.test(type) && item?.name)
             set("identity", plain(item.name, 130));
+          const reviews = [item, ...[item?.review].flat()].slice(0, 8);
+          for (const entry of reviews) {
+            if (!review && String(entry?.["@type"] || "").includes("Review"))
+              review = plain(entry.reviewBody, 220);
+          }
           if (type === "FAQPage") set("faq", "Sección de preguntas frecuentes");
           if (/AggregateRating|Review/.test(type) || item?.aggregateRating)
             set("testimony", "Reseñas publicadas en el sitio");
@@ -350,7 +357,58 @@ export function extractPage(html: string, address: string): Page {
       ))
   )
     set("cart", drawerText || "Carrito visible en el sitio");
+  if (!review) {
+    review = plain(
+      text(visible.find((el) => el.attribs.itemprop === "reviewBody")),
+      220,
+    );
+  }
+  if (!review) {
+    const quote = visible.find((el) => {
+      if (el.name !== "blockquote") return false;
+      let parent: Element | null = el;
+      for (let depth = 0; parent && depth < 5; depth++) {
+        const label = [
+          parent.attribs.id,
+          parent.attribs.class,
+          parent.attribs["aria-label"],
+        ].join(" ");
+        if (
+          /testimonial|testimonio|reseña|resena|customer.review|client.review/i.test(
+            label,
+          )
+        )
+          return true;
+        parent = parent.parent?.type === "tag" ? parent.parent : null;
+      }
+      return false;
+    });
+    review = plain(text(quote), 220);
+  }
+  let previewImage = "";
+  const image =
+    meta("og:image:secure_url", "og:image", "twitter:image") ||
+    visible.find((el) => el.name === "img" && Number(el.attribs.width) >= 400)
+      ?.attribs.src;
+  if (image) {
+    try {
+      const asset = cleanUrl(new URL(image, url).href);
+      if (
+        sameBusiness(url, asset) &&
+        asset.protocol === "https:" &&
+        /^.*\.(?:png|jpe?g|webp)$/i.test(asset.pathname) &&
+        !asset.search &&
+        safeReadPath(new URL(asset.href.replace(/\.(?:png|jpe?g|webp)$/i, "")))
+      )
+        previewImage = asset.href;
+    } catch {
+      /* Some sites publish a CDN URL or omit a usable preview. */
+    }
+  }
   return {
+    theme: /^#[a-f0-9]{6}$/i.test(theme) ? theme : undefined,
+    previewImage: previewImage || undefined,
+    review: review || undefined,
     url: url.href,
     title,
     brand,

@@ -60,3 +60,7 @@ node --env-file=.env.local --import tsx scripts/check-live.mjs
 Se puede pasar la URL de un despliegue como argumento. La prueba crea dos evaluaciones privadas en el proyecto conectado, usa OpenAI y comprueba la recuperación y la proyección compartible. El rastreador realiza únicamente lecturas de páginas. En el servidor local fija la conexión a una IP pública validada y verifica el nombre TLS. En Sites combina comprobación DNS y el acceso de Workers a Internet público. Cada redirección se valida y se excluyen rutas de cuenta, pago y mutaciones de carrito.
 
 La consulta de reseñas externas, la voz, la exportación PDF y el historial multiusuario quedan fuera de esta primera versión.
+
+## Entrevista por voz
+
+Configura `ELEVENLABS_API_KEY` en los secretos de la función de Supabase con permisos de Text to Speech y Speech to Text. Puedes elegir una voz de tu cuenta con `ELEVENLABS_VOICE_ID`. Ambos despliegues usan la misma función. Cuando la voz está disponible, el botón de inicio abre la entrevista hablada y cada grabación se inicia con un toque. La persona revisa la transcripción antes de guardarla. La alternativa escrita está disponible durante toda la entrevista.

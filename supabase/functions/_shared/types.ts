@@ -47,6 +47,9 @@ export type Page = {
   headings: string[];
   description: string;
   excerpt: string;
+  previewImage?: string;
+  theme?: string;
+  review?: string;
   signals: Record<string, string>;
   channels: { type: string; value: string }[];
   next: { url: string; label: string; priority: number }[];
@@ -157,7 +160,18 @@ export type View = Pick<
   | "share_id"
   | "promo_interest"
 > & {
-  sources: { url: string; title: string }[];
+  voiceAvailable?: boolean;
+  sources: {
+    url: string;
+    title: string;
+    heading?: string;
+    description?: string;
+    brand?: string;
+    cta?: string;
+    theme?: string;
+    review?: string;
+    previewImage?: string;
+  }[];
   channels: { type: string; value: string }[];
   saved?: boolean;
 };
@@ -205,7 +219,17 @@ export function publicView(r: Row): View {
     missed,
     share_id,
     promo_interest,
-    sources: r.pages.map(({ url, title }) => ({ url, title })),
+    sources: r.pages.map((p) => ({
+      url: p.url,
+      title: p.title,
+      heading: p.heading,
+      description: p.description,
+      brand: p.brand,
+      cta: p.signals?.cta,
+      theme: p.theme,
+      review: p.review,
+      previewImage: p.previewImage,
+    })),
     channels: r.pages
       .flatMap((p) => p.channels)
       .filter(
