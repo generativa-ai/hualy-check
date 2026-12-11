@@ -47,63 +47,87 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  mask-image: linear-gradient(transparent, #000 15% 89%, transparent);
-  background:
-    radial-gradient(ellipse at 94% 80%, rgb(214 75 140 / 14%), transparent 52%),
-    radial-gradient(ellipse at 5% 80%, rgb(214 75 140 / 10%), transparent 48%);
+  mask-image: linear-gradient(transparent, #000 13% 84%, transparent);
+}
+
+.hl-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 59%,
+    rgb(14 14 16 / 96%) 0 16%,
+    rgb(14 14 16 / 52%) 47%,
+    transparent 76%
+  );
 }
 
 .hl-atmosphere span {
   position: absolute;
-  display: block;
-  width: clamp(30rem, 58vw, 67rem);
-  aspect-ratio: 1.42;
-  border-radius: 50%;
+  width: clamp(24rem, 64vw, 62rem);
+  aspect-ratio: 1.6;
   background:
-    repeating-radial-gradient(
-      ellipse at 49% 50%,
-      transparent 0 8px,
-      rgb(228 135 178 / 24%) 9px,
-      transparent 11px 16px
+    radial-gradient(
+      ellipse 58% 40% at 46% 54%,
+      var(--bloom) 0%,
+      var(--haze) 44%,
+      transparent 88%
     ),
-    radial-gradient(ellipse, var(--brand-glow), transparent 70%);
-  mask-image: radial-gradient(ellipse, transparent 13%, #000 49%, transparent 72%);
-  animation: hl-drift 19s ease-in-out infinite alternate;
+    radial-gradient(
+      ellipse 34% 54% at 61% 47%,
+      var(--haze),
+      transparent 83%
+    );
+  transform: rotate(var(--tilt));
+  animation: hl-breathe 16s ease-in-out infinite;
 }
 
 .hl-atmosphere span:nth-child(1) {
-  --tilt: -28deg;
+  --tilt: -32deg;
+  --bloom: rgb(174 49 111 / 42%);
+  --haze: rgb(108 31 83 / 31%);
   top: 5%;
-  left: -29%;
+  left: -23%;
+  animation-delay: -3s;
 }
 
 .hl-atmosphere span:nth-child(2) {
-  --tilt: -39deg;
-  right: -29%;
-  bottom: -29%;
-  animation-duration: 23s;
-  animation-delay: -8s;
+  --tilt: -29deg;
+  --bloom: rgb(214 75 140 / 48%);
+  --haze: rgb(141 42 102 / 31%);
+  right: -18%;
+  bottom: -30%;
+  animation-duration: 19s;
+  animation-delay: -7s;
+  animation-direction: reverse;
 }
 
 .hl-atmosphere span:nth-child(3) {
-  --tilt: 24deg;
-  right: -36%;
-  bottom: -47%;
-  opacity: 0.63;
-  animation-duration: 28s;
-  animation-delay: -15s;
+  --tilt: 16deg;
+  --bloom: rgb(178 60 124 / 30%);
+  --haze: rgb(113 31 92 / 24%);
+  right: -26%;
+  bottom: -36%;
+  animation-duration: 23s;
+  animation-delay: -13s;
 }
 
 .hl-atmosphere[data-paused="true"] span {
   animation-play-state: paused;
 }
 
-@keyframes hl-drift {
-  0% {
-    transform: translate3d(-4%, 6%, 0) rotate(var(--tilt)) scale(0.92, 0.83);
+@keyframes hl-breathe {
+  0%, 100% {
+    transform: translate3d(-5%, 4%, 0) rotate(var(--tilt)) scale(0.91, 1.01);
+    opacity: 0.7;
   }
-  100% {
-    transform: translate3d(10%, -12%, 0) rotate(calc(var(--tilt) + 35deg)) scale(1.12, 1.16);
+  34% {
+    transform: translate3d(7%, -9%, 0) rotate(calc(var(--tilt) - 10deg)) scale(1.13, 0.9);
+    opacity: 0.98;
+  }
+  71% {
+    transform: translate3d(3%, 5%, 0) rotate(calc(var(--tilt) + 14deg)) scale(1.03, 1.11);
+    opacity: 0.87;
   }
 }
 
@@ -296,12 +320,12 @@
     padding-inline: 0.55rem;
   }
   .hl-atmosphere span:nth-child(1) {
-    top: 2%;
-    left: -23rem;
+    top: 4%;
+    left: -16rem;
   }
   .hl-atmosphere span:nth-child(2) {
-    right: -17rem;
-    bottom: -12rem;
+    right: -11rem;
+    bottom: -7rem;
   }
   .hl-atmosphere span:nth-child(3) {
     display: none;
@@ -317,7 +341,6 @@
 @media (prefers-reduced-motion: reduce) {
   .hl-atmosphere span {
     animation: none;
-    transform: rotate(var(--tilt));
   }
   .hl-motion {
     display: none;
