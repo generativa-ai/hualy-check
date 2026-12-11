@@ -15,6 +15,7 @@ import {
   enrichReport,
   rememberTurn,
 } from "../_shared/ai.ts";
+import { interviewProgress } from "../_shared/interview.ts";
 import { buildReport } from "../_shared/scoring.ts";
 
 declare const Deno: {
@@ -24,8 +25,13 @@ declare const Deno: {
 function publicView(r: Row) {
   return {
     ...baseView(r),
+    ...(r.phase === "interview" ? directInterview(r) : {}),
     voiceAvailable: Boolean(Deno.env.get("ELEVENLABS_API_KEY")),
   };
+}
+function directInterview(r: Row) {
+  const { questions, answers } = interviewProgress(r.questions, r.answers);
+  return { questions, answers };
 }
 type Payload = {
   question?: string;
@@ -258,7 +264,9 @@ Deno.serve(async (req) => {
     const r = await own(b);
     if (b.op === "speak" || b.op === "transcribe") {
       phase(r, "interview", "done");
-      const question = r.questions.find((q) => q.id === b.question);
+      const question = directInterview(r).questions.find(
+        (q) => q.id === b.question,
+      );
       if (!question) return stop(422, "Pregunta desconocida.");
       const key = Deno.env.get("ELEVENLABS_API_KEY");
       if (!key)
@@ -353,9 +361,7 @@ Deno.serve(async (req) => {
       )
         return response({ view: publicView(r) });
       phase(r, interview ? "context" : "interview");
-      const answers = interview
-        ? r.answers
-        : readAnswers(b.answers || r.answers, true);
+      if (!interview) readAnswers(directInterview(r).answers, true);
       await throttle("ai:" + r.id, 8, 3600);
       await throttle("ai:all", 350, 86400);
       const ticket = await lease(r);
@@ -371,6 +377,8 @@ Deno.serve(async (req) => {
           );
           patch = { ...result, phase: "interview" };
         } else {
+          const current = await own(b);
+          const answers = readAnswers(directInterview(current).answers, true);
           const report = buildReport(r.pages, r.context!, answers, r.manual);
           patch = {
             report: await enrichReport(report, r.context!, answers, config),
@@ -391,8 +399,17 @@ Deno.serve(async (req) => {
     if (b.op === "answers") {
       phase(r, "interview", "done");
       const answers = readAnswers(b.answers);
-      if (JSON.stringify(readAnswers(r.answers)) === JSON.stringify(answers))
+      const progress = interviewProgress(r.questions, r.answers);
+      const changed = answerIds.filter(
+        (id) => answers[id] && answers[id] !== progress.answers[id],
+      );
+      if (!changed.length)
         return response({ view: publicView(r) });
+      const [id] = changed;
+      if (changed.length !== 1 || (!progress.answers[id] && id !== progress.pending))
+        return stop(422, "Responde la pregunta actual antes de continuar.");
+      if (answerIds.some((key) => progress.answers[key] && !answers[key]))
+        return stop(409, "La entrevista cambió. Actualízala para continuar.");
       const ticket = await lease(r);
       try {
         const current = await own(b);
@@ -405,9 +422,11 @@ Deno.serve(async (req) => {
             "La entrevista cambió en otra ventana. Actualízala para continuar.",
           );
         const remembered = await rememberTurn(
-          current.questions,
+          current.questions.map((q) =>
+            q.id === id ? { ...q, answeredFrom: undefined } : q,
+          ),
           current.answers,
-          answers,
+          { ...current.answers, [id]: answers[id] },
           current.context,
           async () => {
             await throttle("turn:" + r.id, 16, 3600);

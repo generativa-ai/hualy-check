@@ -579,8 +579,9 @@ function App() {
         question.partialQuote &&
         !view.answers[question.id] &&
         !question.options.includes(value) &&
-        !["No lo sé", "No aplica"].includes(value)
-          ? (question.partialQuote + " · " + value).slice(0, 350)
+        (question.answeredFrom || !["No lo sé", "No aplica"].includes(value)) &&
+        question.partialQuote.length + value.length + 3 <= 350
+          ? question.partialQuote + " · " + value
           : value;
       const next = { ...view.answers, [question.id]: answerText };
       const result = await api("answers", { answers: next }, auth.current);
@@ -599,7 +600,7 @@ function App() {
       try {
         const final = await api(
           "report",
-          { answers: updated.answers },
+          {},
           auth.current,
         );
         if (serial.current === n) {
@@ -707,7 +708,17 @@ function App() {
         tabIndex={-1}
       >
         {isLanding && <Landing onStart={start} busy={busy} error={error} />}
-        {screen === "work" && (
+        {screen === "work" && stage === 3 && (
+          <section className="hx-scene hx-intro" role="status">
+            <div className="hx-stage">
+              <Check aria-hidden="true" />
+              <div className="hx-caption">Entrevista completa</div>
+              <h1>Preparando tu diagnóstico</h1>
+              <p>Estamos cruzando tus cinco respuestas con lo que vimos en tu sitio.</p>
+            </div>
+          </section>
+        )}
+        {screen === "work" && stage !== 3 && (
           <Presence
             view={stage < 0 ? null : view}
             stage={stage}

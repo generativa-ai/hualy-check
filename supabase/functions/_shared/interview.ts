@@ -1,6 +1,8 @@
 import {
   plain,
   fold,
+  answerIds,
+  type Answers,
   type Context,
   type Manual,
   type Page,
@@ -159,6 +161,27 @@ export function questions(c: Context): Question[] {
     },
   ];
 }
+// A fact volunteered in a different turn informs the follow-up. It does not
+// count as the participant having answered that follow-up.
+const followUps: Record<Question["id"], string> = {
+  source: "¿Cómo sabes cuál de esos canales te trae clientes que sí compran?",
+  volume: "¿Ese volumen de consultas es estable o hay meses en que cambia mucho?",
+  response: "¿Qué suele pasar con ese tiempo de respuesta cuando llegan varias consultas a la vez?",
+  follow: "¿Cómo saben cuándo conviene volver a contactar a una persona interesada?",
+  challenge: "¿Me cuentas un caso reciente en el que se presentó esa dificultad?",
+};
+
+export function interviewProgress(questions: Question[], stored: Answers) {
+  const answers = { ...stored };
+  const prompts = questions.map((q) => {
+    if (!q.answeredFrom) return q;
+    delete answers[q.id];
+    return { ...q, title: followUps[q.id], options: [], partialQuote: stored[q.id] };
+  });
+  const pending = answerIds.find((id) => !answers[id]);
+  return { questions: prompts, answers, pending };
+}
+
 export function responseBand(value = ""): number | null {
   const v = fold(value);
   if (!v || /no (?:lo se|aplica|se )/.test(v)) return null;

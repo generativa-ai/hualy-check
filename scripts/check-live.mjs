@@ -72,8 +72,12 @@ const run = async ({ domain, answers }) => {
     );
   }
   assert.equal(result.view.questions.length, 5);
-  await api("answers", { answers });
-  result = await api("report", { answers });
+  for (const question of result.view.questions) {
+    result = await api("answers", {
+      answers: { ...result.view.answers, [question.id]: answers[question.id] },
+    });
+  }
+  result = await api("report");
   const v = result.view,
     r = v.report;
   console.log(

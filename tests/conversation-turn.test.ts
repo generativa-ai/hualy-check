@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { rememberTurn } from "../supabase/functions/_shared/ai";
 import {
   baseContext,
+  interviewProgress,
   questions,
 } from "../supabase/functions/_shared/interview";
 const ctx = baseContext([], null, "https://example.com");
@@ -72,4 +73,28 @@ test("una corrección retira los datos derivados del turno anterior y conserva r
   assert.equal(edit.answers.volume, undefined);
   assert.equal(edit.answers.response, "2 horas");
   assert.equal(edit.questions[2].answeredFrom, undefined);
+});
+
+
+test("un solo turno que adelanta los cinco temas deja cuatro preguntas abiertas", () => {
+  const stored = {
+    source: "Instagram, 40 consultas al mes, respondemos en 5 minutos y hacemos seguimiento manual. Nos cuesta cerrar la venta.",
+    volume: "40 consultas al mes",
+    response: "respondemos en 5 minutos",
+    follow: "hacemos seguimiento manual",
+    challenge: "Nos cuesta cerrar la venta",
+  };
+  const prompts = qs.map((q) => ({ ...q, answeredFrom: q.id === "source" ? undefined : "source" as const }));
+  for (const [index, q] of qs.entries()) {
+    const progress = interviewProgress(prompts, stored);
+    if (index === 0) {
+      assert.deepEqual(Object.keys(progress.answers), ["source"]);
+      continue;
+    }
+    assert.equal(progress.pending, q.id);
+    assert.notEqual(progress.questions[index].title, q.title);
+    assert.equal(progress.questions[index].partialQuote, stored[q.id]);
+    prompts[index].answeredFrom = undefined;
+  }
+  assert.equal(interviewProgress(prompts, stored).pending, undefined);
 });
