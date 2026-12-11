@@ -1,5 +1,8 @@
+import { requestsRepeat } from "./repeatQuestion";
+
 // Timing is measured from the last voiced frame, including transcription time.
 export function endSilence(text: string, longestPause: number) {
+  if (requestsRepeat(text)) return 1.5;
   const words = text
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

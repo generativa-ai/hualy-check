@@ -181,12 +181,14 @@ export async function listen(
     thinking: boolean,
     waiting: boolean,
     playing: boolean,
+    transcribing: boolean,
   ) => void,
   transcribe: (frames: Float32Array[]) => Promise<string>,
   mouth: (level: number) => void,
   prompt?: AudioBuffer,
   onSpeaking?: () => void,
   recoverSilentInput = false,
+  allowInterrupt = true,
 ): Promise<string> {
   const mic = await audio.input(signal);
   signal.throwIfAborted();
@@ -379,8 +381,15 @@ export async function listen(
           volume(data),
           data.length / rate,
           speakerLevel(),
+          !!playback,
         );
-        if (closed || speech || !reading.started) return;
+        if (
+          closed ||
+          speech ||
+          !reading.started ||
+          (playback && !allowInterrupt)
+        )
+          return;
         alternative = undefined;
         track.removeEventListener("ended", lost);
         input.stop();
@@ -404,11 +413,18 @@ export async function listen(
       clearTimeout(deadline);
       deadline = window.setTimeout(stalled, 25000);
       const outputLevel = speakerLevel();
-      if (playback) mouth(Math.min(1, outputLevel * 6));
+      if (playback) {
+        mouth(Math.min(1, outputLevel * 6));
+        if (!allowInterrupt) {
+          activity(false, 0, false, false, true, false);
+          return;
+        }
+      }
       const level = detection.sample(
         volume(frame),
         frame.length / rate,
         outputLevel,
+        !!playback,
       );
       const detected = level.active;
       if (detected && cue) {
@@ -427,6 +443,7 @@ export async function listen(
         speech && !detected && quiet >= rate * 0.9,
         waiting >= rate * 8 && !speech,
         !!playback,
+        pending > 0 && !detected && quiet >= rate * 1.5,
       );
       if (
         !playback &&

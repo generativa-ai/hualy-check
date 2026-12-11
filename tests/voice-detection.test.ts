@@ -15,5 +15,7 @@ test("distingue señal nula, ambiente tenue y fuga de audio del altavoz", () => 
   assert.equal(detector.sample(0, 5.1, 0).silentInput, true);
   assert.equal(detector.sample(0.00008, 0.04, 0).silentInput, false);
   assert.equal(detector.sample(0.002, 0.12, 0.16).started, false);
-  assert.equal(detector.sample(0.015, 0.12, 0.16).started, true);
+  assert.equal(detector.sample(0.03, 0.09, 0.16).started, false);
+  assert.equal(detector.sample(0.03, 0.08, 0, true).started, false);
+  assert.equal(detector.sample(0.08, 0.19, 0.16).started, true);
 });

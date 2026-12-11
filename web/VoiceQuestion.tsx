@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Pause, Play } from "lucide-react";
+import { Mic, Pause, Play, RotateCcw } from "lucide-react";
 import type { Question } from "../supabase/functions/_shared/types";
 import {
   ConversationAudio,
@@ -8,6 +8,7 @@ import {
   wavBase64,
 } from "./conversation";
 import { Character } from "./Character";
+import { isQuestionEcho, requestsRepeat } from "./repeatQuestion";
 
 type Props = {
   session: ConversationAudio;
@@ -150,22 +151,25 @@ export default function VoiceQuestion({
       if (session.context.state !== "running")
         throw Error("Pulsa Reanudar para activar el audio.");
       let prompt = decoded,
-        recovered = false;
+        recovered = false,
+        protectReplay = false;
       while (!signal.aborted) {
         let text;
         try {
           text = await listen(
             session,
             signal,
-            (heard, level, thinking, waiting, playing) => {
+            (heard, level, thinking, waiting, playing, transcribing) => {
               setState(
                 playing
                   ? "speaking"
-                  : thinking
-                    ? "thinking"
-                    : heard
-                      ? "hearing"
-                      : "listening",
+                  : transcribing
+                    ? "transcribing"
+                    : thinking
+                      ? "thinking"
+                      : heard
+                        ? "hearing"
+                        : "listening",
               );
               setWaitingForVoice(waiting);
               if (heard) setNotice("");
@@ -185,6 +189,7 @@ export default function VoiceQuestion({
             prompt,
             () => setState("speaking"),
             !recovered,
+            !protectReplay,
           );
         } catch (error) {
           if (!(error instanceof MicrophoneInterrupted) || recovered)
@@ -200,6 +205,27 @@ export default function VoiceQuestion({
         }
         prompt = undefined;
         signal.throwIfAborted();
+        if (text && isQuestionEcho(text, question.title)) {
+          prompt = protectReplay ? undefined : decoded;
+          protectReplay = true;
+          if (!prompt)
+            setNotice(
+              "Te escucho. Puedes responder a la pregunta en pantalla.",
+            );
+          continue;
+        }
+        if (text && requestsRepeat(text)) {
+          protectReplay = true;
+          prompt = decoded;
+          if (prompt) {
+            setNotice("");
+            continue;
+          }
+          setNotice(
+            "Puedes leer la pregunta en pantalla y responder en voz alta.",
+          );
+          continue;
+        }
         if (text) {
           session.rememberInput();
           setNotice("");
@@ -342,6 +368,20 @@ export default function VoiceQuestion({
                 <Pause size={15} /> Pausar
               </button>
             )
+          )}
+          {["listening", "thinking", "hearing", "transcribing"].includes(
+            state,
+          ) && (
+            <button
+              className="hx-quiet"
+              type="button"
+              onClick={() => {
+                controller.current?.abort();
+                resume();
+              }}
+            >
+              <RotateCcw size={15} /> Repetir pregunta
+            </button>
           )}
           {previous && (
             <button className="hx-quiet" disabled={busy} onClick={previous}>
