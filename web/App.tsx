@@ -679,51 +679,33 @@ function App() {
       >
         Saltar al contenido
       </a>
-      <header className="hs-header">
+      <header className={isLanding ? "hs-header hs-header-dark" : "hs-header"}>
         <div className="hs-nav">
-          <button
-            className="hs-brand"
-            onClick={() => home()}
-            aria-label="Hualy Score, inicio"
-          >
-            <BrandLogo />
-          </button>
-          <nav aria-label="Navegación principal">
-            {isLanding ? (
-              <>
-                <button onClick={() => home(true)} aria-label="Cómo funciona">
-                  <span className="hs-method-long">Cómo funciona</span>
-                  <span className="hs-method-short">Método</span>
-                </button>
-                <button className="hs-nav-example" onClick={showExample}>
-                  Ver ejemplo
-                </button>
-              </>
-            ) : (
-              <button onClick={startAgain}>Nueva evaluación</button>
-            )}
-            {isLanding && remembered() && (
+          {isLanding ? (
+            <BrandLogo dark />
+          ) : (
+            <>
               <button
-                className="hs-return"
-                onClick={() => {
-                  jump("#evaluacion");
-                  restore(remembered());
-                }}
+                className="hs-brand"
+                onClick={startAgain}
+                aria-label="Hualy Score, inicio"
               >
-                Mi diagnóstico
+                <BrandLogo />
               </button>
-            )}
-          </nav>
+              <nav aria-label="Navegación principal">
+                <button onClick={startAgain}>Nueva evaluación</button>
+              </nav>
+            </>
+          )}
         </div>
       </header>
-      <main id="contenido" tabIndex={-1}>
+      <main
+        className={isLanding ? "hs-main-landing" : undefined}
+        id="contenido"
+        tabIndex={-1}
+      >
         {isLanding && (
-          <Landing
-            onStart={start}
-            onExample={showExample}
-            busy={busy}
-            error={error}
-          />
+          <Landing onStart={start} busy={busy} error={error} />
         )}
         {screen === "work" && (
           <section className="hs-focus">
@@ -856,9 +838,22 @@ function App() {
           </section>
         )}
       </main>
-      <footer className="hs-footer">
+      <footer className={isLanding ? "hs-footer hs-footer-landing" : "hs-footer"}>
         <div>
-          <BrandLogo />
+          {isLanding ? (
+            remembered() && (
+              <button
+                onClick={() => {
+                  jump("#evaluacion");
+                  restore(remembered());
+                }}
+              >
+                Mi diagnóstico
+              </button>
+            )
+          ) : (
+            <BrandLogo />
+          )}
           <button onClick={() => open("privacy")}>
             <ShieldCheck size={15} /> Privacidad del diagnóstico
           </button>

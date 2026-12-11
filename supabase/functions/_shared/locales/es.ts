@@ -2,12 +2,13 @@ export const commercialSpanish = {
   tag: "es",
   language: "español",
   landing: {
-    statement: "Tu negocio atrae clientes.",
-    question: "¿Qué tan bien los convierte?",
+    question: "¿Qué tan eficiente es tu",
+    emphasis: "empresa comercialmente?",
     description:
-      "Analiza tu proceso comercial con inteligencia artificial y descubre qué puedes mejorar para convertir más oportunidades en clientes.",
+      "Coloca tu sitio web. Una entrevista de 3 minutos. Un diagnóstico honesto. Un plan claro para potenciar tus resultados comerciales.",
     urlLabel: "Sitio web de tu empresa",
-    start: "Evaluar mi negocio gratis",
+    start: "Descubrir mi puntaje comercial",
     starting: "Iniciando evaluación…",
+    note: "Gratis · Sin registro previo",
   },
 } as const;

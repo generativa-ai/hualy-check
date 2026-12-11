@@ -1,125 +1,33 @@
-import { commercialSpanish } from "../supabase/functions/_shared/locales/es";
 import { useId, useRef, useState, type FormEvent } from "react";
 import {
-  Clock3,
   Globe2,
   ListChecks,
   LoaderCircle,
-  Maximize2,
   MessagesSquare,
+  Pause,
+  Play,
   ScanSearch,
-  ShieldCheck,
-  Sprout,
 } from "lucide-react";
-import { BrandLogo } from "./Brand";
-import { ScoreRing } from "./charts";
+import { commercialSpanish } from "../supabase/functions/_shared/locales/es";
 import "./landing.css";
 
-const weights = [
-  { label: "Claridad", value: 15 },
-  { label: "Conversión", value: 20 },
-  { label: "Contacto", value: 15 },
-  { label: "Confianza", value: 10 },
-  { label: "Respuesta", value: 20 },
-  { label: "Seguimiento", value: 20 },
+const copy = commercialSpanish.landing;
+const steps = [
+  { Icon: ScanSearch, title: "Exploramos tu sitio" },
+  { Icon: MessagesSquare, title: "Conversamos contigo" },
+  { Icon: ListChecks, title: "Recibes tu plan de acción" },
 ];
-
-const method = [
-  {
-    Icon: ScanSearch,
-    title: "Exploramos tu sitio",
-    text: "Revisamos tu página principal y hasta cuatro páginas clave para ver cómo una persona puede contactarte, cotizar o comprar.",
-  },
-  {
-    Icon: MessagesSquare,
-    title: "Conversamos contigo",
-    text: "Hasta cinco preguntas sobre tus canales, tiempos de respuesta y seguimiento completan lo que observamos en tu sitio.",
-  },
-  {
-    Icon: ListChecks,
-    title: "Recibes tu plan de acción",
-    text: "Consulta tu Hualy Score, revisa la evidencia de cada dimensión y encuentra mejoras que puedas poner en práctica.",
-  },
-];
-
-function Preview({ onExample }: { onExample: () => void }) {
-  const title = useId();
-  return (
-    <article className="hl-preview" aria-labelledby={title}>
-      <div className="hl-preview-screen">
-        <svg
-          className="hl-field-lines"
-          viewBox="0 0 470 242"
-          preserveAspectRatio="xMidYMid slice"
-          aria-hidden="true"
-          focusable="false"
-        >
-          {Array.from({ length: 15 }, (_, i) => {
-            const offset = i * 8;
-            return (
-              <path
-                key={i}
-                d={`M ${110 - offset} 245 C ${225 - offset} 158, ${257 + offset} 186, ${301 + offset} 91 S ${408 + offset} 22, ${490 + offset} -20`}
-              />
-            );
-          })}
-        </svg>
-        <header className="hl-preview-top">
-          <BrandLogo dark />
-          <span className="hl-example-label">Ejemplo</span>
-        </header>
-        <div className="hl-reading">
-          <div className="hl-reading-business">
-            <span className="hl-business-glyph">
-              <Sprout size={21} aria-hidden="true" />
-            </span>
-            <span className="hl-fiction">Empresa ficticia</span>
-            <h2 id={title}>Estudio Nopal</h2>
-            <span className="hl-classification">Buen potencial comercial</span>
-          </div>
-          <div className="hl-reading-score">
-            <ScoreRing score={72} dark large />
-          </div>
-        </div>
-      </div>
-      <div className="hl-preview-details">
-        <h3>Peso por dimensión</h3>
-        <div className="hl-weight-bar" aria-hidden="true">
-          {weights.map(({ label, value }) => (
-            <i key={label} style={{ flexGrow: value }} />
-          ))}
-        </div>
-        <dl className="hl-weight-key">
-          {weights.map(({ label, value }) => (
-            <div key={label}>
-              <dt>
-                <i aria-hidden="true" />
-                {label}
-              </dt>
-              <dd>{value}%</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <button type="button" className="hl-preview-open" onClick={onExample}>
-        Ver diagnóstico de ejemplo{" "}
-        <Maximize2 size={15} strokeWidth={1.8} aria-hidden="true" />
-      </button>
-    </article>
-  );
-}
 
 export default function Landing({
   onStart,
-  onExample,
   busy,
   error,
 }: {
   onStart: (url: string) => void;
-  onExample: () => void;
   busy: boolean;
   error: string;
 }) {
+  const [paused, setPaused] = useState(false);
   const [value, setValue] = useState("");
   const [inputError, setInputError] = useState("");
   const field = useRef<HTMLInputElement>(null);
@@ -153,101 +61,101 @@ export default function Landing({
     onStart(url.href);
   }
 
+
+  const motionLabel = paused ? "Reanudar la animación" : "Pausar la animación";
+
   return (
     <div className="hly-landing">
-      <div className="hl-hero-band">
-        <section className="hl-hero hl-wrap" aria-labelledby="hl-title">
-          <div className="hl-intro">
-            <h1 id="hl-title">
-              {commercialSpanish.landing.statement}{" "}
-              <span>{commercialSpanish.landing.question}</span>
-            </h1>
-            <p className="hl-lead">{commercialSpanish.landing.description}</p>
-            <form
-              className="hl-form"
-              onSubmit={submit}
-              noValidate
-              aria-busy={busy}
-            >
-              <label htmlFor={fieldId}>
-                {commercialSpanish.landing.urlLabel}
-              </label>
-              <div className="hl-controls">
-                <div className="hl-field">
-                  <Globe2 size={19} strokeWidth={1.65} aria-hidden="true" />
-                  <input
-                    id={fieldId}
-                    ref={field}
-                    name="url"
-                    type="text"
-                    inputMode="url"
-                    autoComplete="url"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    required
-                    maxLength={2048}
-                    placeholder="tuempresa.com"
-                    value={value}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setValue(event.currentTarget.value);
-                      setInputError("");
-                    }}
-                    aria-invalid={message ? true : undefined}
-                    aria-describedby={message ? `${fieldId}-error` : undefined}
-                  />
-                </div>
-                <button className="hl-start" type="submit" disabled={busy}>
-                  {busy && (
-                    <LoaderCircle size={17} strokeWidth={2} aria-hidden="true" />
-                  )}
-                  {busy
-                    ? commercialSpanish.landing.starting
-                    : commercialSpanish.landing.start}
-                </button>
+      <section className="hl-hero" aria-labelledby="hl-title">
+        <div className="hl-atmosphere" data-paused={paused} aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <div className="hl-intro">
+          <h1 id="hl-title">
+            {copy.question} <span>{copy.emphasis}</span>
+          </h1>
+          <p className="hl-lead">{copy.description}</p>
+          <form
+            className="hl-form"
+            aria-label="Iniciar evaluación"
+            onSubmit={submit}
+            noValidate
+            aria-busy={busy}
+          >
+            <label htmlFor={fieldId} className="hl-sr">
+              {copy.urlLabel}
+            </label>
+            <div className="hl-controls">
+              <div className="hl-field">
+                <Globe2 size={20} aria-hidden="true" />
+                <input
+                  id={fieldId}
+                  ref={field}
+                  name="url"
+                  type="text"
+                  inputMode="url"
+                  autoComplete="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                  maxLength={2048}
+                  placeholder="tuempresa.com"
+                  value={value}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setValue(event.currentTarget.value);
+                    setInputError("");
+                  }}
+                  aria-invalid={message ? true : undefined}
+                  aria-describedby={message ? `${fieldId}-error` : undefined}
+                />
               </div>
-              {message && (
-                <p id={`${fieldId}-error`} className="hl-error" role="alert">
-                  {message}
-                </p>
-              )}
-              <div className="hl-facts">
-                <span>
-                  <Clock3 size={15} strokeWidth={1.7} aria-hidden="true" /> Pocos
-                  minutos
-                </span>
-                <span>
-                  <ShieldCheck size={16} strokeWidth={1.7} aria-hidden="true" />{" "}
-                  Sin registro
-                </span>
-              </div>
-            </form>
-          </div>
-          <Preview onExample={onExample} />
-        </section>
-      </div>
+              <button className="hl-start" type="submit" disabled={busy}>
+                {busy && <LoaderCircle size={17} aria-hidden="true" />}
+                {busy ? copy.starting : copy.start}
+              </button>
+            </div>
+            {message && (
+              <p id={`${fieldId}-error`} className="hl-error" role="alert">
+                {message}
+              </p>
+            )}
+            <p className="hl-note">{copy.note}</p>
+          </form>
+        </div>
+        <button
+          className="hl-motion"
+          type="button"
+          aria-label={motionLabel}
+          title={motionLabel}
+          onClick={() => setPaused((value) => !value)}
+        >
+          {paused ? (
+            <Play size={14} aria-hidden="true" />
+          ) : (
+            <Pause size={14} aria-hidden="true" />
+          )}
+        </button>
+      </section>
       <section
         id="metodo"
         className="hl-method"
         aria-labelledby="hl-method-title"
       >
-        <div className="hl-wrap">
-          <h2 id="hl-method-title">Del sitio web al plan de acción</h2>
-          <div className="hl-steps">
-            {method.map(({ Icon, title, text }) => (
-              <div className="hl-step" key={title}>
-                <span className="hl-step-icon">
-                  <Icon size={22} strokeWidth={1.65} aria-hidden="true" />
-                </span>
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <h2 id="hl-method-title">Cómo funciona</h2>
+        <ol className="hl-steps" role="list">
+          {steps.map(({ Icon, title }) => (
+            <li key={title}>
+              <span className="hl-step-icon">
+                <Icon size={21} aria-hidden="true" />
+              </span>
+              <span>{title}</span>
+            </li>
+          ))}
+        </ol>
       </section>
     </div>
   );
