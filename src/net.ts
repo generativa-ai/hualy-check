@@ -28,7 +28,7 @@ export function sameBusiness(a:URL,b:URL){return a.hostname.replace(/^www\./,'')
 export async function publicDns(host:string){
   const groups=await Promise.all(['A','AAAA'].map(async type=>{
     const u=new URL('https://cloudflare-dns.com/dns-query');u.searchParams.set('name',host);u.searchParams.set('type',type);
-    const res=await fetch(u,{headers:{accept:'application/dns-json'},signal:AbortSignal.timeout(4500),redirect:'error'});
+    const res=await fetch(u,{headers:{accept:'application/dns-json'},signal:AbortSignal.timeout(4500),redirect:'manual'});
     if(!res.ok)throw Error('No se pudo verificar el dominio.');
     const data=await res.json() as {Status:number;Answer?:{type:number;data:string}[]};
     if(data.Status!==0&&data.Status!==3)throw Error('El DNS del dominio no respondió.');

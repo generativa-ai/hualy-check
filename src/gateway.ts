@@ -33,7 +33,8 @@ export async function gateway(req:Request,env:Env,sourceIp:string,transport:Tran
     async function edge(action:string,payload:Record<string,unknown>={}){
       const headers:Record<string,string>={'content-type':'application/json','x-hualy-gateway':token!};
       if(action==='report'||action==='context'){headers['x-hualy-ai-envelope']=env.HUALY_AI_ENVELOPE||'';headers['x-hualy-model']=env.OPENAI_MODEL||'gpt-4.1-mini'}
-      const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({...payload,id,token:owner,op:action,client}),redirect:'error',signal:AbortSignal.timeout(55000)});
+      const r=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify({...payload,id,token:owner,op:action,client}),redirect:'manual',signal:AbortSignal.timeout(55000)});
+      if(r.status>=300&&r.status<400){await r.body?.cancel();throw new Problem(502,'El servicio devolvió una redirección inesperada.');}
       const data=await r.json().catch(()=>({}));
       if(!r.ok)throw new Problem(r.status,typeof data.error==='string'?data.error:'No se pudo comunicar con la función de diagnóstico.');
       return data;
@@ -56,10 +57,10 @@ export async function gateway(req:Request,env:Env,sourceIp:string,transport:Tran
     if(op==='save'){
       const saved=await edge('save',{lead:b.lead});
       const hook=httpsLink(env.HUALY_LEAD_WEBHOOK_URL);
-      if(hook){try{const sent=await fetch(hook,{method:'POST',redirect:'error',signal:AbortSignal.timeout(4000),headers:{'content-type':'application/json','idempotency-key':'hualy:'+id},body:JSON.stringify({event:'diagnosis.saved',id,lead:b.lead})});await sent.body?.cancel();if(!sent.ok)console.warn('hualy_webhook',sent.status)}catch{console.warn('hualy_webhook_unavailable')}}
+      if(hook){try{const sent=await fetch(hook,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(4000),headers:{'content-type':'application/json','idempotency-key':'hualy:'+id},body:JSON.stringify({event:'diagnosis.saved',id,lead:b.lead})});await sent.body?.cancel();if(!sent.ok)console.warn('hualy_webhook',sent.status)}catch{console.warn('hualy_webhook_unavailable')}}
       return json(saved);
     }
     const payload=op==='manual'?{manual:b.manual}:op==='answers'||op==='report'?{answers:b.answers}:op==='shared'?{share:b.share}:{};
     return json(await edge(op,payload));
-  }catch(e){if(e instanceof Problem)return json({error:e.message},e.status);if(e instanceof SyntaxError)return json({error:'JSON inválido.'},400);return json({error:'No se pudo conectar con el servicio. Vuelve a intentar esta etapa.'},503)}
+  }catch(e){if(e instanceof Problem)return json({error:e.message},e.status);if(e instanceof SyntaxError)return json({error:'JSON inválido.'},400);console.error('hualy_gateway_failure',e instanceof Error?e.name:'unknown',e instanceof Error?e.message.replace(/https?:\/\/\S+/g,'[host]').slice(0,110):'');return json({error:'No se pudo conectar con el servicio. Vuelve a intentar esta etapa.'},503)}
 }

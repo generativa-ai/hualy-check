@@ -16,3 +16,5 @@
 @media(max-width:740px){.hs-descriptor{display:none}.hs-nav{min-height:4rem}.hs-nav nav{gap:.65rem}.hs-brand{font-size:1.25rem}.hs-mark{width:2rem;height:2rem}.hs-mark svg{width:1.65rem}.hs-nav nav button{font-size:.82rem}.hs-nav nav .hs-return{display:none}.hs-footer>div{flex-wrap:wrap}.hs-footer button{font-size:.78rem}}
 @media(max-width:380px){.hs-nav{gap:.35rem}.hs-nav nav{gap:.3rem}.hs-nav nav .hs-nav-example{padding:.4rem .6rem}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+.hs-method-short{display:none}.hs-nav nav button,.hs-brand{white-space:nowrap}
+@media(max-width:460px){.hs-method-short{display:inline}.hs-method-long{display:none}.hs-nav{gap:.5rem}.hs-nav nav{gap:.65rem}}
