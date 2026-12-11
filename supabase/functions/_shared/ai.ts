@@ -212,27 +212,27 @@ export async function rememberTurn(
   const pending = updated.filter((q) => !answers[q.id]);
   if (!pending.length) return { questions: updated, answers };
   try {
-    const fact = obj({ origen: str, cita: str });
+    const fact = obj({ tema: str, origen: str, cita: str });
     const result = await interpret(
       await config(),
       "hualy_interview_memory",
       obj({
-        completos: obj(Object.fromEntries(answerIds.map((id) => [id, fact]))),
+        completos: { type: "array", items: fact },
         siguiente: str,
         pregunta: str,
         detalleParcial: str,
       }),
-      "Escucha todo el historial de respuestas directas. Para cada tema pendiente que la persona YA respondió explícitamente, devuelve en completos el id de la respuesta de origen y la cita literal mínima, autosuficiente y exacta que contiene el dato. Para los demás usa cadenas vacías. No infieras una dificultad por el mero hecho de que algo sea manual. No confundas clientes con consultas o ventas. Para volume necesitas cantidad y periodicidad mensual compatibles con la pregunta, para response un tiempo de primera respuesta, para follow un método usado o una ausencia explícita de seguimiento. Si falta un matiz, no marques el tema completo. Con los temas aún pendientes elige el primero en orden y escribe solo UNA pregunta corta de tú para obtener lo que falta. Cuando haya un dato parcial, copia ese fragmento literal en detalleParcial y pregunta solo por el matiz que falta. Evita repetir, resumir, confirmar o citar datos ya dichos. No leas opciones. Máximo 22 palabras. Si ya tienes todo, deja siguiente, pregunta y detalleParcial vacíos.",
+      "Escucha todo el historial de respuestas directas. Para cada tema pendiente que la persona YA respondió explícitamente, devuelve en completos el id de la respuesta de origen y la cita literal mínima, autosuficiente y exacta que contiene el dato. Omite los demás temas; si no hay datos adelantados, devuelve una lista vacía. No infieras una dificultad por el mero hecho de que algo sea manual. No confundas clientes con consultas o ventas. Para volume necesitas cantidad y periodicidad mensual compatibles con la pregunta, para response un tiempo de primera respuesta, para follow un método usado o una ausencia explícita de seguimiento. Si falta un matiz, no marques el tema completo. Con los temas aún pendientes elige el primero en orden y escribe solo UNA pregunta corta de tú para obtener lo que falta. Cuando haya un dato parcial, copia ese fragmento literal en detalleParcial y pregunta solo por el matiz que falta. Evita repetir, resumir, confirmar o citar datos ya dichos. No leas opciones. Máximo 22 palabras. Si ya tienes todo, deja siguiente, pregunta y detalleParcial vacíos.",
       {
         historial: direct,
         modelo: context?.model,
         pendientes: pending.map((q) => ({ id: q.id, objetivo: q.baseTitle })),
       },
-      630,
-      7500,
+      420,
+      2700,
     );
     for (const q of pending) {
-      const value = result.completos?.[q.id];
+      const value = result.completos.find((item: { tema: string }) => item.tema === q.id);
       const quote = plain(value?.cita, 350);
       const source = direct.find((a) => a.id === value?.origen);
       if (

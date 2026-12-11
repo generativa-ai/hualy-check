@@ -21,10 +21,10 @@ test("recuerda citas literales, pregunta solo por el matiz pendiente y conserva 
             {
               type: "output_text",
               text: JSON.stringify({
-                completos: {
-                  volume: { origen: "source", cita: "40 consultas al mes" },
-                  follow: { origen: "source", cita: "seguimiento automático" },
-                },
+                completos: [
+                  { tema: "volume", origen: "source", cita: "40 consultas al mes" },
+                  { tema: "follow", origen: "source", cita: "seguimiento automático" },
+                ],
                 siguiente: "response",
                 pregunta:
                   "¿Cuánto suelen esperar hasta recibir ese primer correo?",
