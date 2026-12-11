@@ -236,6 +236,7 @@ function LeadForm({
   view,
   mode,
   terms,
+  opensWhatsApp,
   busy,
   error,
   submit,
@@ -243,6 +244,7 @@ function LeadForm({
   view: View;
   mode: "promo" | "save";
   terms: string;
+  opensWhatsApp: boolean;
   busy: boolean;
   error: string;
   submit: (data: Record<string, unknown>) => void;
@@ -270,6 +272,11 @@ function LeadForm({
           ? terms
           : "Recibe el enlace privado para volver a este diagnóstico y descarga tu plan de acción."}
       </p>
+      {mode === "promo" && opensWhatsApp && (
+        <p>
+          Guardaremos tu solicitud antes de abrir la conversación con Hualy.
+        </p>
+      )}
       <label>
         Nombre
         <input name="name" autoComplete="given-name" maxLength={90} required />
@@ -318,7 +325,9 @@ function LeadForm({
           <LockKeyhole size={17} />
         )}{" "}
         {mode === "promo"
-          ? "Solicitar mi descuento"
+          ? opensWhatsApp
+            ? "Guardar y abrir WhatsApp"
+            : "Solicitar mi descuento"
           : "Guardar y recibir mi plan"}
       </button>
     </form>
@@ -425,8 +434,7 @@ function App() {
   const [dialog, setDialog] = useState<DialogKind>(null),
     [dialogError, setDialogError] = useState(""),
     [dialogBusy, setDialogBusy] = useState(false),
-    [share, setShare] = useState(""),
-    [promoDone, setPromoDone] = useState(false);
+    [share, setShare] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null),
     [config, setConfig] = useState<Config>({
       terms: "50% de descuento durante el primer mes con Hualy.",
@@ -518,7 +526,6 @@ function App() {
       if (serial.current !== n) return;
       auth.current = result.view.id + "." + result.token;
       remember(auth.current);
-      setPromoDone(false);
       jump("#evaluacion");
       try {
         await advance(result.view, auth.current, n);
@@ -614,16 +621,25 @@ function App() {
   }
   async function saveLead(data: Record<string, unknown>) {
     if (!view || dialogBusy) return;
+    const requestingPromo = dialog === "promo";
     setDialogBusy(true);
     setDialogError("");
     try {
-      await api("save", { lead: data }, auth.current);
-      if (dialog === "promo") {
-        await api("promo", {}, auth.current);
-        setPromoDone(true);
-      }
-      setView({ ...view, saved: true });
+      const saved = await api(
+        requestingPromo ? "promo" : "save",
+        { lead: data },
+        auth.current,
+      );
+      if (saved.ok !== true)
+        throw Error("No pudimos confirmar que la solicitud se guardó.");
+      setView({
+        ...view,
+        saved: true,
+        promo_interest: requestingPromo || view.promo_interest,
+      });
       open("private");
+      if (requestingPromo && saved.whatsappUrl)
+        location.assign(saved.whatsappUrl);
     } catch (e) {
       setDialogError(
         e instanceof Error ? e.message : "No se pudieron guardar los datos.",
@@ -649,7 +665,8 @@ function App() {
   }
   const startAgain = () => home(),
     isLanding = screen === "landing",
-    current = stages[stage];
+    current = stages[stage],
+    promoDone = Boolean(view?.saved && view?.promo_interest);
   return (
     <>
       <a
@@ -809,7 +826,7 @@ function App() {
               setShare(view?.share_id || "");
               open("share");
             }}
-            onPromo={() => open("promo")}
+            onPromo={() => open(promoDone ? "private" : "promo")}
             onLearn={() => open("learn")}
             onEdit={() => {
               if (screen === "example") {
@@ -881,6 +898,7 @@ function App() {
               mode={dialog}
               view={view}
               terms={config.terms}
+              opensWhatsApp={Boolean(config.offerUrl)}
               busy={dialogBusy}
               error={dialogError}
               submit={(d) => void saveLead(d)}
@@ -909,7 +927,7 @@ function App() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Continuar con Hualy
+                  <MessageCircle size={16} /> Abrir WhatsApp de Hualy
                 </a>
               )}
             </>

@@ -95,8 +95,18 @@ const run = async ({ domain, answers }) => {
   assert(r.actions.length >= 6);
   assert.equal(v.phase, "done");
   if (r.match.level === "Alta") {
-    await api("promo");
-    assert.equal((await api("get")).view.promo_interest, true);
+    const promo = await api("promo", {
+      lead: {
+        name: "Prueba interna",
+        company: "Control de Hualy Score",
+        email: "qa-hualy@example.invalid",
+        consent: false,
+      },
+    });
+    assert.equal(promo.ok, true);
+    const { view: saved } = await api("get");
+    assert.equal(saved.saved, true);
+    assert.equal(saved.promo_interest, true);
   }
   const recovered = await api("get");
   assert.equal(recovered.view.report.score, r.score);

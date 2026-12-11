@@ -37,6 +37,35 @@ const httpsLink = (value?: string) => {
     return "";
   }
 };
+function offerWhatsApp(value?: string) {
+  const configured = value?.trim() || "";
+  const phone = configured.replace(/[+\s()-]/g, "");
+  const link = /^[1-9]\d{6,14}$/.test(phone)
+    ? `https://wa.me/${phone}`
+    : httpsLink(configured);
+  if (!link) return "";
+
+  const url = new URL(link);
+  const directChat =
+    url.hostname === "wa.me" &&
+    /^\/(?:[1-9]\d{6,14}|message\/[A-Za-z0-9]+)\/?$/.test(url.pathname);
+  const sendLink =
+    url.hostname === "api.whatsapp.com" &&
+    /^\/send\/?$/.test(url.pathname) &&
+    /^[1-9]\d{6,14}$/.test(url.searchParams.get("phone") || "");
+  if (url.port || (!directChat && !sendLink)) return "";
+
+  const chat = new URL(
+    sendLink
+      ? `https://wa.me/${url.searchParams.get("phone")}`
+      : url.origin + url.pathname,
+  );
+  chat.searchParams.set(
+    "text",
+    "Hola, completé mi diagnóstico de Hualy Score y quiero solicitar el 50% de descuento en mi primer mes con Hualy.",
+  );
+  return chat.href;
+}
 async function readBody(req: Request) {
   const reader = req.body?.getReader();
   if (!reader) return {};
@@ -86,7 +115,7 @@ export async function gateway(
         terms:
           env.HUALY_OFFER_TERMS ||
           "50% sobre el primer mes con Hualy. El equipo confirmará la activación y las condiciones aplicables.",
-        offerUrl: httpsLink(env.HUALY_OFFER_URL),
+        offerUrl: offerWhatsApp(env.HUALY_OFFER_URL),
         infoUrl: httpsLink(env.HUALY_INFO_URL),
       });
     if (req.method !== "POST") throw new Problem(405, "Método no permitido.");
@@ -216,10 +245,15 @@ export async function gateway(
         await edge("finishCrawl", { lease: claim.lease, pages, missed }),
       );
     }
-    if (op === "save") {
-      const saved = await edge("save", { lead: b.lead });
+    if (op === "save" || op === "promo") {
+      const saved = await edge(op, { lead: b.lead });
+      if (saved.ok !== true)
+        throw new Problem(
+          502,
+          "No pudimos confirmar que la solicitud se guardó.",
+        );
       const hook = httpsLink(env.HUALY_LEAD_WEBHOOK_URL);
-      if (hook) {
+      if (hook && b.lead) {
         try {
           const sent = await fetch(hook, {
             method: "POST",
@@ -241,7 +275,11 @@ export async function gateway(
           console.warn("hualy_webhook_unavailable");
         }
       }
-      return json(saved);
+      return json(
+        op === "promo"
+          ? { ...saved, whatsappUrl: offerWhatsApp(env.HUALY_OFFER_URL) }
+          : saved,
+      );
     }
     const payload =
       op === "manual"

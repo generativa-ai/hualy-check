@@ -381,39 +381,24 @@ Deno.serve(async (req) => {
     if (b.op === "promo") {
       if (r.report?.match.level !== "Alta")
         stop(422, "La promoción corresponde a compatibilidad alta.");
-      await update(r.id, { promo_interest: true });
+      const result = await db("rpc/hualy_request_promo", "POST", {
+        p_assessment: r.id,
+        p_lead: b.lead === undefined ? null : validateLead(b.lead, r.id),
+      });
+      if (result === "lead_required")
+        stop(422, "Guarda tus datos para solicitar la promoción.");
+      if (result !== "saved")
+        stop(
+          409,
+          "El diagnóstico cambió. Actualízalo para solicitar la promoción.",
+        );
       return response({ ok: true });
     }
     if (b.op === "save") {
-      const l = b.lead;
-      if (
-        !l ||
-        !plain(l.name, 90) ||
-        !plain(l.company, 110) ||
-        !/^[^\s@]{1,64}@[^\s@.]+(?:\.[^\s@.]+)+$/.test(plain(l.email, 190)) ||
-        typeof l.consent !== "boolean"
-      )
-        stop(422, "Revisa el nombre, la empresa y el correo.");
-      const whatsapp = plain(l!.whatsapp, 35);
-      if (
-        whatsapp &&
-        (!/^\+?[\d\s().-]{6,32}$/.test(whatsapp) ||
-          whatsapp.replace(/\D/g, "").length < 6)
-      )
-        stop(422, "Revisa el número de WhatsApp.");
-      const lead = {
-        assessment_id: r.id,
-        name: plain(l!.name, 90),
-        email: plain(l!.email, 190).toLowerCase(),
-        company: plain(l!.company, 110),
-        whatsapp: whatsapp || null,
-        commercial_consent: l!.consent,
-        consent_at: l!.consent ? new Date().toISOString() : null,
-      };
       await db(
         "hualy_leads?on_conflict=assessment_id",
         "POST",
-        lead,
+        validateLead(b.lead, r.id),
         "resolution=merge-duplicates,return=minimal",
       );
       return response({ ok: true });
@@ -433,3 +418,35 @@ Deno.serve(async (req) => {
     );
   }
 });
+
+function validateLead(lead: Payload["lead"], assessmentId: string) {
+  const name = plain(lead?.name, 90);
+  const company = plain(lead?.company, 110);
+  const email = plain(lead?.email, 190).toLowerCase();
+  const consent = lead?.consent;
+  if (
+    !name ||
+    !company ||
+    !/^[^\s@]{1,64}@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
+    typeof consent !== "boolean"
+  )
+    return stop(422, "Revisa el nombre, la empresa y el correo.");
+
+  const whatsapp = plain(lead?.whatsapp, 35);
+  if (
+    whatsapp &&
+    (!/^\+?[\d\s().-]{6,32}$/.test(whatsapp) ||
+      whatsapp.replace(/\D/g, "").length < 6)
+  )
+    return stop(422, "Revisa el número de WhatsApp.");
+
+  return {
+    assessment_id: assessmentId,
+    name,
+    email,
+    company,
+    whatsapp: whatsapp || null,
+    commercial_consent: consent,
+    consent_at: consent ? new Date().toISOString() : null,
+  };
+}
