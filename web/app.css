@@ -120,7 +120,7 @@ main {
 .hs-header-dark {
   background: var(--brand-ink);
   color: var(--brand-on-dark);
-  border-bottom-color: var(--brand-surface-dark);
+  border-bottom: 0;
 }
 .hs-nav,
 .hs-footer > div {
