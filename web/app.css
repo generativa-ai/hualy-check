@@ -55,6 +55,7 @@
   --brand-muted: #55555f;
   --brand-glow: rgb(214 75 140 / 28%);
   --brand-focus-glow: rgb(214 75 140 / 22%);
+  --brand-hover-glow: 0 0 1rem rgb(214 75 140 / 47%);
   --paper: var(--brand-canvas);
   --ink: var(--brand-ink);
   --line: var(--brand-line);
@@ -110,7 +111,7 @@ main {
   min-width: 0;
 }
 .hs-main-landing {
-  background: #16161a;
+  background: var(--brand-ink);
 }
 .hs-header {
   border-bottom: 1px solid var(--line);
@@ -155,6 +156,19 @@ main {
   display: block;
   width: auto;
   height: 1.5rem;
+}
+.hs-logo-art[data-white] {
+  /* Frame the visible portion of the supplied PNG and omit its transparent padding. */
+  height: 1.875rem;
+  aspect-ratio: 1071 / 257;
+  overflow: hidden;
+}
+.hs-logo-art[data-white] img {
+  position: absolute;
+  width: calc(100% * 1200 / 1071);
+  height: auto;
+  top: calc(-100% * 170 / 257);
+  left: calc(-100% * 64 / 1071);
 }
 .hs-logo-art .hs-logo-light-letters {
   position: absolute;
@@ -219,16 +233,20 @@ main {
 }
 .hs-footer-landing {
   background: var(--brand-ink);
-  border-top-color: var(--brand-surface-dark);
+  border-top: 0;
 }
 .hs-footer-landing > div {
   padding-block: 0.4rem;
 }
 .hs-footer-landing button {
   color: var(--brand-muted-dark);
+  transition:
+    color 180ms ease,
+    text-shadow 180ms ease;
 }
-.hs-footer-landing button:hover {
+.hs-footer-landing button:is(:hover, :focus-visible) {
   color: var(--brand-accent-soft);
+  text-shadow: var(--brand-hover-glow);
 }
 .hs-footer-landing button:last-child {
   margin-inline-start: auto;

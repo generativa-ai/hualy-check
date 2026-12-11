@@ -212,11 +212,14 @@
   color: var(--brand-ink);
   font-weight: 700;
   line-height: 1.2;
-  transition: background 180ms ease;
+  transition:
+    background 180ms ease,
+    box-shadow 180ms ease;
 }
 
-.hl-start:hover:enabled {
+.hl-start:is(:hover, :focus-visible):enabled {
   background: var(--brand-accent-soft);
+  box-shadow: var(--brand-hover-glow);
 }
 
 .hl-start:disabled svg {
@@ -251,11 +254,16 @@
   border-radius: 50%;
   background: var(--brand-ink);
   color: var(--brand-muted-dark);
+  transition:
+    border-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-.hl-motion:hover {
+.hl-motion:is(:hover, :focus-visible) {
   color: var(--brand-on-dark);
-  border-color: var(--brand-control-line);
+  border-color: var(--brand-accent-soft);
+  box-shadow: var(--brand-hover-glow);
 }
 
 .hl-motion:focus-visible {
@@ -265,8 +273,6 @@
 .hl-method {
   text-align: center;
   padding: clamp(1.35rem, 2.6vw, 2.25rem) 1.25rem;
-  border-top: 1px solid var(--brand-surface-dark);
-  background: #16161a;
 }
 
 .hl-method h2 {

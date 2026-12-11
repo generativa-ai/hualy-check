@@ -682,7 +682,7 @@ function App() {
       <header className={isLanding ? "hs-header hs-header-dark" : "hs-header"}>
         <div className="hs-nav">
           {isLanding ? (
-            <BrandLogo dark />
+            <BrandLogo variant="white" />
           ) : (
             <>
               <button

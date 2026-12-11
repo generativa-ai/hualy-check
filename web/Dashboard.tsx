@@ -701,7 +701,7 @@ export default function Dashboard({
       >
         <div className="hdb-score-card">
           <h2>
-            <BrandLogo dark />
+            <BrandLogo variant="inverse" />
           </h2>
           <div className="hdb-score-content">
             <ScoreRing score={report.score} large dark />
