@@ -72,6 +72,10 @@ for (const out of bundles.outputFiles) {
   if (ext === "css") style = name;
   else script = name;
 }
+assets["/voice-capture.js"] = {
+  body: await readFile("public/voice-capture.js", "utf8"),
+  type: "application/javascript;charset=utf-8",
+};
 assets["/favicon.svg"] = {
   body: await readFile("public/favicon.svg", "utf8"),
   type: "image/svg+xml",

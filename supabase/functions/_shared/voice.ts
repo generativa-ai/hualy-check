@@ -19,6 +19,7 @@ export async function interviewAudio(
     });
   } else {
     const formats: Record<string, string> = {
+      "audio/wav": "wav",
       "audio/webm": "webm",
       "audio/mp4": "mp4",
       "audio/ogg": "ogg",

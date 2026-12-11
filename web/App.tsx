@@ -21,6 +21,7 @@ import {
 import { example } from "virtual:hualy-example";
 import type { Manual, View } from "../supabase/functions/_shared/types";
 import { Presence, InterviewIntro } from "./Presence";
+import { ConversationAudio } from "./conversation";
 import VoiceQuestion from "./VoiceQuestion";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
@@ -405,7 +406,7 @@ function App() {
   const [screen, setScreen] = useState<Screen>("landing"),
     [view, setView] = useState<View | null>(null),
     [index, setIndex] = useState(0),
-    [voice, setVoice] = useState(false),
+    [voice, setVoice] = useState<ConversationAudio | null>(null),
     [stage, setStage] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -493,7 +494,7 @@ function App() {
           v.questions.findIndex((q) => !v.answers[q.id]),
         ),
       );
-      setVoice(false);
+      setVoice(null);
       setScreen(Object.keys(v.answers).length ? "interview" : "intro");
     }
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -565,6 +566,10 @@ function App() {
       .catch(() => {});
     return () => window.removeEventListener("hashchange", route);
   }, []);
+  useEffect(() => () => voice?.close(), [voice]);
+  useEffect(() => {
+    if (screen !== "interview" && voice) setVoice(null);
+  }, [screen, voice]);
   function answer(value: string) {
     if (!view) return;
     void run(async (n) => {
@@ -696,7 +701,7 @@ function App() {
           <InterviewIntro
             view={view}
             start={(useVoice) => {
-              setVoice(useVoice);
+              setVoice(useVoice ? new ConversationAudio() : null);
               setScreen("interview");
               window.scrollTo(0, 0);
             }}
@@ -734,6 +739,10 @@ function App() {
         {screen === "interview" && view && voice && view.questions[index] && (
           <VoiceQuestion
             key={view.id + view.questions[index].id}
+            session={voice}
+            lastAnswer={
+              index > 0 ? view.answers[view.questions[index - 1].id] : undefined
+            }
             question={view.questions[index]}
             token={auth.current}
             saved={view.answers[view.questions[index].id] || ""}
@@ -742,7 +751,7 @@ function App() {
             busy={busy}
             error={error}
             submit={answer}
-            write={() => setVoice(false)}
+            write={() => setVoice(null)}
             previous={index ? () => setIndex(index - 1) : undefined}
           />
         )}
@@ -751,10 +760,10 @@ function App() {
           !voice &&
           view.voiceAvailable &&
           typeof navigator.mediaDevices?.getUserMedia === "function" &&
-          typeof MediaRecorder !== "undefined" && (
+          typeof AudioWorkletNode !== "undefined" && (
             <button
               className="hs-secondary hv-mode"
-              onClick={() => setVoice(true)}
+              onClick={() => setVoice(new ConversationAudio())}
               disabled={busy}
             >
               Continuar con voz
@@ -956,7 +965,8 @@ function App() {
                 con las respuestas que elijas dar. OpenAI procesa la
                 interpretación comercial y Supabase guarda la evaluación. Si
                 eliges la entrevista por voz, ElevenLabs recibe el audio para
-                transcribirlo. Hualy guarda la respuesta que confirmes.
+                transcribirlo. Hualy guarda cada respuesta transcrita. Puedes
+                corregirla desde el diagnóstico.
               </p>
               <p>
                 El enlace privado da acceso al diagnóstico completo. Compartir

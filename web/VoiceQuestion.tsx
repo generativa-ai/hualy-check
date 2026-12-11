@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Mic, Square, Volume2, ArrowRight } from "lucide-react";
+import { Mic, Pause, Play } from "lucide-react";
 import type { Question } from "../supabase/functions/_shared/types";
+import {
+  ConversationAudio,
+  listen,
+  playQuestion,
+  wavBase64,
+} from "./conversation";
+import character from "./assets/hualy-personaje.png";
 
-type State =
-  | "loading"
-  | "speaking"
-  | "ready"
-  | "permission"
-  | "recording"
-  | "transcribing";
 type Props = {
+  session: ConversationAudio;
   question: Question;
   token: string;
   saved: string;
+  lastAnswer?: string;
   index: number;
   total: number;
   busy: boolean;
@@ -21,17 +23,34 @@ type Props = {
   write: () => void;
   previous?: () => void;
 };
-async function encoded(blob: Blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 16384)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
-  return btoa(binary);
-}
+type State =
+  | "loading"
+  | "speaking"
+  | "permission"
+  | "listening"
+  | "hearing"
+  | "transcribing"
+  | "saving"
+  | "review"
+  | "paused";
+const labels: Record<State, string> = {
+  loading: "Preparando la pregunta…",
+  speaking: "Hualy está hablando",
+  permission: "Conectando el micrófono…",
+  listening: "Te escucho. Puedes hablar.",
+  hearing: "Te estoy escuchando…",
+  transcribing: "Entendiendo tu respuesta…",
+  saving: "Guardando tu respuesta…",
+  review: "Revisa tu respuesta",
+  paused: "Conversación en pausa",
+};
+
 export default function VoiceQuestion({
+  session,
   question,
   token,
   saved,
+  lastAnswer,
   index,
   total,
   busy,
@@ -42,267 +61,220 @@ export default function VoiceQuestion({
 }: Props) {
   const [state, setState] = useState<State>("loading"),
     [notice, setNotice] = useState(""),
-    [answer, setAnswer] = useState(saved);
-  const audio = useRef<HTMLAudioElement>(null),
-    recorder = useRef<MediaRecorder | null>(null);
-  const stream = useRef<MediaStream | null>(null),
-    timer = useRef(0),
-    request = useRef<AbortController | null>(null);
-  const playingUrl = useRef("");
-  const active = () => !!request.current && !request.current.signal.aborted;
-  const headers = {
-    "content-type": "application/json",
-    authorization: "Bearer " + token,
-  };
-  async function speak() {
-    setState("loading");
-    setNotice("");
-    try {
-      if (!playingUrl.current) {
-        const r = await fetch("/api/speak", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ question: question.id }),
-          signal: request.current?.signal,
-        });
-        if (!r.ok)
-          throw Error(
-            "ElevenLabs no pudo leer la pregunta. Puedes responderla en pantalla.",
+    [draft, setDraft] = useState(saved),
+    [attempt, setAttempt] = useState(0);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    if (state !== "paused") return;
+    let active = true;
+    void navigator.mediaDevices
+      .enumerateDevices()
+      .then((list) => {
+        if (active)
+          setDevices(
+            list.filter(
+              (d) =>
+                d.kind === "audioinput" &&
+                d.deviceId &&
+                d.deviceId !== "default" &&
+                d.deviceId !== "communications",
+            ),
           );
-        const blob = await r.blob();
-        if (!active()) return;
-        playingUrl.current = URL.createObjectURL(blob);
-      }
-      const player = audio.current;
-      if (!player || !active()) return;
-      player.src = playingUrl.current;
-      await player.play();
-      if (active()) setState("speaking");
-    } catch (e) {
-      if (!active()) return;
-      setState("ready");
-      setNotice(
-        e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Pulsa Escuchar pregunta para activar el audio."
-          : "Puedes leer la pregunta o volver a escucharla.",
-      );
-    }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [state]);
+  const controller = useRef<AbortController | null>(null),
+    clip = useRef<ArrayBuffer | null>(null),
+    meter = useRef<HTMLDivElement>(null);
+  const onSubmit = useRef(submit);
+  onSubmit.current = submit;
+  function pause() {
+    controller.current?.abort();
+    session.release();
+    setNotice("");
+    setState("paused");
   }
-  function release() {
-    clearTimeout(timer.current);
-    stream.current?.getTracks().forEach((t) => t.stop());
-    stream.current = null;
+  function resume() {
+    void session.context.resume().catch(() => {});
+    setAttempt((v) => v + 1);
   }
   useEffect(() => {
-    request.current = new AbortController();
-    void speak();
-    const player = audio.current;
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      const rec = recorder.current;
-      if (rec) {
-        rec.onstop = null;
-        rec.ondataavailable = null;
-        rec.onerror = null;
-        if (rec.state !== "inactive") rec.stop();
-      }
-      release();
-      player?.pause();
-      if (playingUrl.current) URL.revokeObjectURL(playingUrl.current);
+    const run = new AbortController();
+    controller.current = run;
+    const signal = run.signal;
+    const headers = {
+      "content-type": "application/json",
+      authorization: "Bearer " + token,
     };
-  }, []);
-  async function record() {
-    audio.current?.pause();
-    setNotice("");
-    setState("permission");
-    try {
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!active()) {
-        mic.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      stream.current = mic;
-      const mime = [
-        "audio/webm;codecs=opus",
-        "audio/mp4",
-        "audio/ogg;codecs=opus",
-        "audio/webm",
-      ].find((m) => MediaRecorder.isTypeSupported(m));
-      if (!mime)
-        throw Error(
-          "Este navegador no admite un formato de grabación compatible.",
-        );
-      const rec = new MediaRecorder(mic, {
-        mimeType: mime,
-        audioBitsPerSecond: 48000,
+    async function post(op: string, data: Record<string, string>) {
+      const res = await fetch("/api/" + op, {
+        method: "POST",
+        headers,
+        signal,
+        body: JSON.stringify({ question: question.id, ...data }),
       });
-      recorder.current = rec;
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data);
-      };
-      rec.onerror = () => {
-        rec.onstop = null;
-        release();
-        setState("ready");
-        setNotice("Se interrumpió la grabación. Puedes intentarlo de nuevo.");
-      };
-      rec.onstop = async () => {
-        release();
-        if (!active()) return;
-        setState("transcribing");
-        try {
-          const blob = new Blob(chunks, { type: mime.split(";")[0] });
-          if (!blob.size || blob.size > 1050000)
-            throw Error("Repite la respuesta en una grabación más breve.");
-          const audio = await encoded(blob);
-          if (!active()) return;
-          const r = await fetch("/api/transcribe", {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              question: question.id,
-              mime: blob.type,
-              audio,
-            }),
-            signal: request.current?.signal,
-          });
-          const result = await r.json();
-          if (!r.ok || !result.text)
-            throw Error(
-              result.error ||
-                "No distinguí la respuesta. Puedes volver a grabarla.",
-            );
-          if (active()) {
-            setAnswer(result.text);
-            setNotice("Revisa tu respuesta antes de continuar.");
-          }
-        } catch (e) {
-          if (active())
-            setNotice(
-              e instanceof Error
-                ? e.message
-                : "No pudimos transcribir el audio.",
-            );
-        } finally {
-          if (active()) setState("ready");
-        }
-      };
-      rec.start();
-      setState("recording");
-      timer.current = window.setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, 45000);
-    } catch (e) {
-      release();
-      if (active()) {
-        setState("ready");
-        setNotice(
-          e instanceof DOMException && e.name === "NotAllowedError"
-            ? "El micrófono está bloqueado. Puedes autorizarlo en tu navegador o escribir la respuesta."
-            : "No pudimos iniciar el micrófono. Puedes responder por escrito.",
+      if (!res.ok)
+        throw Error(
+          (await res.json().catch(() => ({}))).error ||
+            "Se interrumpió la conexión. Puedes reanudar la entrevista.",
         );
+      return res;
+    }
+    async function turn() {
+      setNotice("");
+      setState("loading");
+      if (!clip.current)
+        clip.current = await (await post("speak", {})).arrayBuffer();
+      signal.throwIfAborted();
+      setState("speaking");
+      await playQuestion(session.context, clip.current.slice(0), signal);
+      signal.throwIfAborted();
+      setState("permission");
+      for (let tries = 0; tries < 2; tries++) {
+        const frames = await listen(session, signal, (heard, level) => {
+          setState(heard ? "hearing" : "listening");
+          meter.current?.style.setProperty("--level", String(level));
+        });
+        signal.throwIfAborted();
+        setState("transcribing");
+        const audio = await wavBase64(frames, session.context.sampleRate);
+        const response = await post("transcribe", { audio, mime: "audio/wav" });
+        const text = (await response.json()).text?.trim();
+        signal.throwIfAborted();
+        if (text) {
+          setNotice("");
+          setDraft(text);
+          if (text.length > 350) {
+            setState("review");
+            return;
+          }
+          setState("saving");
+          onSubmit.current(text);
+          return;
+        }
+        setNotice(
+          "Llegó sonido, pero no se reconocieron palabras. Repite tu respuesta cuando veas «Te escucho».",
+        );
+      }
+      throw Error(
+        "Llegó sonido sin palabras reconocibles. Comprueba el micrófono seleccionado o responde por escrito.",
+      );
+    }
+    void turn().catch((e) => {
+      if (signal.aborted) return;
+      session.release();
+      setState("paused");
+      setNotice(
+        e?.name === "NotAllowedError"
+          ? "Permite el acceso al micrófono en tu navegador para conversar con Hualy."
+          : e?.name === "NotFoundError"
+            ? "Conecta un micrófono para continuar."
+            : e.message || "Se interrumpió la entrevista.",
+      );
+    });
+    function hidden() {
+      if (document.hidden && !run.signal.aborted) {
+        pause();
       }
     }
-  }
-  const locked =
-    busy ||
-    state === "permission" ||
-    state === "transcribing" ||
-    state === "recording";
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      run.abort();
+      session.mute();
+    };
+  }, [attempt, session, question.id, token]);
+
+  const review = state === "review" || (state === "saving" && !!error);
   return (
     <section className="hx-scene hx-intro hx-voice">
       <div className="hx-stage">
-        <audio
-          ref={audio}
-          onEnded={() => setState("ready")}
-          onError={() => {
-            setState("ready");
-            setNotice("Puedes leer la pregunta en pantalla.");
-          }}
-        />
-        <div
-          className="hx-orb"
-          data-listening={state === "recording" || undefined}
-          aria-hidden="true"
-        >
-          <AudioLines size={44} />
+        <div className="hv-character" data-state={state} aria-hidden="true">
+          <img src={character} alt="" />
         </div>
         <div className="hx-caption">
           Entrevista · Pregunta {index + 1} de {total}
         </div>
         <h1>{question.title}</h1>
-        <div className="hv-control">
-          <button
-            className="hx-quiet"
-            disabled={locked || state === "loading"}
-            onClick={() => void speak()}
-          >
-            <Volume2 size={16} /> Escuchar pregunta
-          </button>
+        <div className="hv-status" role="status">
+          <Mic size={17} />
+          {labels[state]}
         </div>
-        <button
-          type="button"
-          className="hx-primary"
-          disabled={
-            busy || ["loading", "permission", "transcribing"].includes(state)
-          }
-          onClick={() => {
-            if (state === "recording") {
-              recorder.current?.stop();
-            } else void record();
-          }}
+        <div
+          className="hv-meter"
+          ref={meter}
+          data-active={state === "hearing" || state === "listening"}
+          aria-hidden="true"
         >
-          {state === "recording" ? <Square size={17} /> : <Mic size={17} />}
-          {state === "recording"
-            ? "Terminar grabación"
-            : state === "transcribing"
-              ? "Transcribiendo…"
-              : state === "permission"
-                ? "Esperando el micrófono…"
-                : answer
-                  ? "Volver a grabar"
-                  : "Hablar para responder"}
-        </button>
-        <small role="status">
-          {notice ||
-            (state === "recording"
-              ? "Grabando · Hasta 45 segundos"
-              : state === "speaking"
-                ? "Hualy está haciendo la pregunta."
-                : "El micrófono se activa al pulsar Hablar.")}
-        </small>
-        {answer && (
+          <i />
+        </div>
+        {notice && (
+          <p className="hv-notice" role="status">
+            {notice}
+          </p>
+        )}
+        {lastAnswer && !review && (
+          <details className="hv-last">
+            <summary>Tu respuesta anterior</summary>
+            <p>{lastAnswer}</p>
+          </details>
+        )}
+        {review && (
           <div className="hv-review">
-            <label htmlFor="hv-answer">Tu respuesta</label>
+            <label htmlFor="hv-answer">
+              Tu respuesta · Máximo 350 caracteres
+            </label>
             <textarea
               id="hv-answer"
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              disabled={locked}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
               rows={3}
             />
-            {answer.length > 350 && (
-              <small>
-                Resume tu respuesta a 350 caracteres para guardarla (
-                {answer.length}/350).
-              </small>
-            )}
             <button
               className="hx-primary"
-              disabled={locked || !answer.trim() || answer.length > 350}
-              onClick={() => submit(answer.trim())}
+              disabled={busy || !draft.trim() || draft.trim().length > 350}
+              onClick={() => onSubmit.current(draft.trim())}
             >
-              {index === total - 1
-                ? "Ver mi diagnóstico"
-                : "Guardar y continuar"}{" "}
-              <ArrowRight size={16} />
+              Guardar y continuar
             </button>
           </div>
         )}
         {error && <p role="alert">{error}</p>}
+        {state === "paused" && devices.length > 0 && (
+          <label className="hv-input">
+            Micrófono
+            <select
+              defaultValue={session.deviceId}
+              onChange={(e) => {
+                session.deviceId = e.target.value;
+              }}
+            >
+              <option value="">Predeterminado del dispositivo</option>
+              {devices.map((d, i) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || "Micrófono " + (i + 1)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="hv-links">
+          {state === "paused" ? (
+            <button className="hx-primary" onClick={resume}>
+              <Play size={15} />
+              Reanudar
+            </button>
+          ) : (
+            !review &&
+            state !== "saving" && (
+              <button className="hx-quiet" onClick={pause}>
+                <Pause size={15} /> Pausar
+              </button>
+            )
+          )}
           {previous && (
             <button className="hx-quiet" disabled={busy} onClick={previous}>
               Anterior

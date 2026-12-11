@@ -436,3 +436,115 @@
     transform: scale(1.08);
   }
 }
+.hv-character {
+  position: relative;
+  isolation: isolate;
+  width: clamp(9rem, 23vh, 15rem);
+  margin: 0 auto 0.8rem;
+  pointer-events: none;
+}
+.hv-character img {
+  width: 100%;
+  display: block;
+  animation: hv-float 5.8s ease-in-out infinite;
+  filter: drop-shadow(0 0.7rem 0.7rem #0005);
+}
+.hv-character:before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 25% 7% 5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #a8417959, transparent 68%);
+}
+.hv-character[data-state="speaking"] img {
+  animation: hv-speak 1.35s ease-in-out infinite alternate;
+}
+.hv-character[data-state="hearing"] img {
+  animation: hv-listen 2.4s ease-in-out infinite alternate;
+}
+.hv-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: #f3c0d9;
+  margin: 1.2rem auto 0.5rem;
+}
+.hv-meter {
+  width: 5rem;
+  height: 0.25rem;
+  background: #443a42;
+  border-radius: 0.3rem;
+  margin: 0 auto 1.1rem;
+  overflow: hidden;
+  opacity: 0;
+}
+.hv-meter[data-active="true"] {
+  opacity: 1;
+}
+.hv-meter i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: #e98cb9;
+  transform: scaleX(var(--level, 0));
+  transform-origin: left;
+  transition: transform 0.08s linear;
+}
+.hv-last {
+  color: #c6bac4;
+  font-size: 0.9rem;
+  margin: 0.8rem auto;
+}
+.hv-last summary {
+  cursor: pointer;
+}
+.hx-intro .hv-notice,
+.hx-intro .hv-last p {
+  font-size: 0.95rem;
+}
+.hv-links {
+  flex-wrap: wrap;
+}
+.hv-links .hx-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+@keyframes hv-float {
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+@keyframes hv-speak {
+  to {
+    transform: translateY(-4px) rotate(-2deg) scale(1.022);
+  }
+}
+@keyframes hv-listen {
+  to {
+    transform: rotate(3deg) translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hv-character img {
+    animation: none !important;
+  }
+}
+.hv-input {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+}
+.hv-input select {
+  color: #f6eef4;
+  background: #242025;
+  border: 1px solid #756771;
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.5rem;
+  max-width: 100%;
+}

@@ -63,4 +63,4 @@ La consulta de reseñas externas, la voz, la exportación PDF y el historial mul
 
 ## Entrevista por voz
 
-Configura `ELEVENLABS_API_KEY` en los secretos de la función de Supabase con permisos de Text to Speech y Speech to Text. Puedes elegir una voz de tu cuenta con `ELEVENLABS_VOICE_ID`. Ambos despliegues usan la misma función. Cuando la voz está disponible, el botón de inicio abre la entrevista hablada y cada grabación se inicia con un toque. La persona revisa la transcripción antes de guardarla. La alternativa escrita está disponible durante toda la entrevista.
+Configura `ELEVENLABS_API_KEY` en los secretos de la función de Supabase con permisos de Text to Speech y Speech to Text. Puedes elegir una voz de tu cuenta con `ELEVENLABS_VOICE_ID`. Ambos despliegues usan la misma función. Cuando la voz está disponible, el botón de inicio abre la entrevista hablada y activa la escucha al terminar cada pregunta. Una pausa al hablar envía la respuesta a ElevenLabs y avanza la entrevista. La persona puede pausar, volver a la pregunta anterior o corregir sus respuestas desde el diagnóstico. La alternativa escrita está disponible durante toda la entrevista.

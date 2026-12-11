@@ -1,7 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   ArrowUpRight,
-  AudioLines,
   Globe2,
   Link2,
   MessageSquareQuote,
@@ -12,6 +11,7 @@ import {
 } from "lucide-react";
 import type { View } from "../supabase/functions/_shared/types";
 import "./presence.css";
+import character from "./assets/hualy-personaje.png";
 
 type Source = View["sources"][number];
 type Scene = {
@@ -307,13 +307,13 @@ export function InterviewIntro({
   const canRecord = !!(
     view.voiceAvailable &&
     typeof navigator.mediaDevices?.getUserMedia === "function" &&
-    window.MediaRecorder
+    typeof AudioWorkletNode !== "undefined"
   );
   return (
     <section className="hx-scene hx-intro">
       <div className="hx-stage">
-        <div className="hx-orb" aria-hidden="true">
-          <AudioLines size={45} />
+        <div className="hv-character" aria-hidden="true">
+          <img src={character} alt="" />
         </div>
         <div className="hx-caption">
           {view.context?.name || address(view.url)} · Entrevista
@@ -333,8 +333,9 @@ export function InterviewIntro({
         {canRecord ? (
           <>
             <small>
-              ElevenLabs lee las preguntas y transcribe tu voz. Tú eliges cuándo
-              grabar.
+              Al empezar, permite el micrófono. Hualy escuchará después de cada
+              pregunta y guardará tu respuesta cuando hagas una pausa. Puedes
+              pausar la entrevista cuando quieras.
             </small>
             <button className="hx-quiet" onClick={() => start(false)}>
               Prefiero responder por escrito
