@@ -405,11 +405,13 @@ function ActionPlan({ actions }: { actions: Action[] }) {
 function MatchCard({
   match,
   example,
+  requested,
   onPromo,
   onLearn,
 }: {
   match: Match;
   example: boolean;
+  requested: boolean;
   onPromo: () => void;
   onLearn: () => void;
 }) {
@@ -461,7 +463,9 @@ function MatchCard({
                 type="button"
                 onClick={onPromo}
               >
-                Activar mi 50% de descuento
+                {requested
+                  ? "Ver mi solicitud"
+                  : "Solicitar el 50% de descuento"}
               </button>
               <button
                 className="hdb-btn hdb-btn-outline"
@@ -835,6 +839,7 @@ export default function Dashboard({
         <MatchCard
           match={report.match}
           example={example}
+          requested={Boolean(view.saved && view.promo_interest)}
           onPromo={onPromo}
           onLearn={onLearn}
         />

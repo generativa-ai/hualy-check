@@ -19,7 +19,6 @@ import {
   Link2,
   LoaderCircle,
   LockKeyhole,
-  MessageCircle,
   ScanLine,
   ShieldCheck,
   Sparkles,
@@ -51,7 +50,7 @@ type Summary = {
   coverage: number;
   dimensions: { label: string; score: number | null }[];
 };
-type Config = { terms: string; offerUrl: string; infoUrl: string };
+type Config = { terms: string; infoUrl: string };
 const stages = [
   {
     title: "Explorando tu negocio",
@@ -236,7 +235,6 @@ function LeadForm({
   view,
   mode,
   terms,
-  opensWhatsApp,
   busy,
   error,
   submit,
@@ -244,7 +242,6 @@ function LeadForm({
   view: View;
   mode: "promo" | "save";
   terms: string;
-  opensWhatsApp: boolean;
   busy: boolean;
   error: string;
   submit: (data: Record<string, unknown>) => void;
@@ -272,17 +269,20 @@ function LeadForm({
           ? terms
           : "Recibe el enlace privado para volver a este diagnóstico y descarga tu plan de acción."}
       </p>
-      {mode === "promo" && opensWhatsApp && (
+      {mode === "promo" && (
         <p>
-          Guardaremos tu solicitud antes de abrir la conversación con Hualy.
+          Completa los datos de tu empresa. El equipo de Hualy te contactará por
+          correo para dar seguimiento a tu solicitud.
         </p>
       )}
       <label>
-        Nombre
+        {mode === "promo" ? "Nombre de contacto" : "Nombre"}
         <input name="name" autoComplete="given-name" maxLength={90} required />
       </label>
       <label>
-        Correo electrónico
+        {mode === "promo"
+          ? "Correo electrónico de contacto"
+          : "Correo electrónico"}
         <input
           name="email"
           type="email"
@@ -291,26 +291,30 @@ function LeadForm({
           required
         />
       </label>
-      {needsCompany && (
+      {(mode === "promo" || needsCompany) && (
         <label>
           Empresa
           <input
             name="company"
+            defaultValue={needsCompany ? "" : company}
             autoComplete="organization"
             maxLength={110}
             required
           />
         </label>
       )}
-      <label>
-        WhatsApp <small>(opcional)</small>
-        <input name="whatsapp" type="tel" autoComplete="tel" maxLength={32} />
-      </label>
+      {mode === "save" && (
+        <label>
+          WhatsApp <small>(opcional)</small>
+          <input name="whatsapp" type="tel" autoComplete="tel" maxLength={32} />
+        </label>
+      )}
       <label className="hs-check">
         <input type="checkbox" name="consent" />
         <span>
-          Quiero recibir comunicaciones comerciales de Hualy. Puedo guardar mi
-          diagnóstico sin marcar esta opción.
+          {mode === "promo"
+            ? "También quiero recibir novedades y ofertas de Hualy (opcional)."
+            : "Quiero recibir comunicaciones comerciales de Hualy. Puedo guardar mi diagnóstico sin marcar esta opción."}
         </span>
       </label>
       {error && (
@@ -325,9 +329,7 @@ function LeadForm({
           <LockKeyhole size={17} />
         )}{" "}
         {mode === "promo"
-          ? opensWhatsApp
-            ? "Guardar y abrir WhatsApp"
-            : "Solicitar mi descuento"
+          ? "Enviar solicitud del 50%"
           : "Guardar y recibir mi plan"}
       </button>
     </form>
@@ -438,7 +440,6 @@ function App() {
   const [summary, setSummary] = useState<Summary | null>(null),
     [config, setConfig] = useState<Config>({
       terms: "50% de descuento durante el primer mes con Hualy.",
-      offerUrl: "",
       infoUrl: "",
     });
   const auth = useRef(""),
@@ -638,8 +639,6 @@ function App() {
         promo_interest: requestingPromo || view.promo_interest,
       });
       open("private");
-      if (requestingPromo && saved.whatsappUrl)
-        location.assign(saved.whatsappUrl);
     } catch (e) {
       setDialogError(
         e instanceof Error ? e.message : "No se pudieron guardar los datos.",
@@ -881,7 +880,7 @@ function App() {
             dialog === "save"
               ? "Guarda tu diagnóstico"
               : dialog === "promo"
-                ? "Activa tu 50% de descuento"
+                ? "Solicita el 50% para tu empresa"
                 : dialog === "private"
                   ? promoDone
                     ? "Solicitud registrada"
@@ -898,7 +897,6 @@ function App() {
               mode={dialog}
               view={view}
               terms={config.terms}
-              opensWhatsApp={Boolean(config.offerUrl)}
               busy={dialogBusy}
               error={dialogError}
               submit={(d) => void saveLead(d)}
@@ -906,10 +904,13 @@ function App() {
           )}
           {dialog === "private" && view && (
             <>
+              {promoDone && (
+                <p role="status">
+                  Recibimos tu solicitud del 50%. El equipo de Hualy te
+                  contactará al correo que indicaste.
+                </p>
+              )}
               <p>
-                {promoDone
-                  ? "Guardamos tu interés en la promoción junto con tus datos. "
-                  : " "}
                 Este enlace permite recuperar la entrevista y el plan completo.
                 Consérvalo en privado.
               </p>
@@ -920,16 +921,6 @@ function App() {
               <button className="hs-primary" onClick={() => downloadPlan(view)}>
                 <Download size={16} /> Descargar plan de acción
               </button>
-              {promoDone && config.offerUrl && (
-                <a
-                  className="hs-secondary"
-                  href={config.offerUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <MessageCircle size={16} /> Abrir WhatsApp de Hualy
-                </a>
-              )}
             </>
           )}
           {dialog === "share" && (

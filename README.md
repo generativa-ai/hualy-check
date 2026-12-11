@@ -41,11 +41,10 @@ Hualy Match se calcula aparte, con señales del modelo de venta, WhatsApp, consu
 
 Las evaluaciones, evidencia de páginas, respuestas, contexto y recomendaciones se guardan en hualy_assessments. Los contactos se guardan en hualy_leads. La casilla comercial comienza desmarcada y se guarda por separado. El formulario entrega un enlace privado y el plan descargable en texto. El resumen que decide compartir el usuario contiene únicamente el dominio, la clasificación, los puntajes y la cobertura.
 
-La alta compatibilidad permite solicitar el descuento del 50% del primer mes. Supabase guarda el contacto y el interés en una sola transacción. Después de confirmar el guardado, la aplicación abre el WhatsApp comercial configurado con un texto de la oferta. El visitante decide cuándo enviarlo. Si falta el destino comercial, la solicitud queda registrada y el visitante recibe la confirmación en pantalla.
+Las empresas con alta compatibilidad pueden solicitar el 50% de descuento del primer mes con un formulario de empresa, nombre de contacto y correo. Supabase guarda el contacto y el interés en una sola transacción. La aplicación confirma la recepción en pantalla. El equipo puede consultar `hualy_leads` y cruzar `assessment_id` con `hualy_assessments.id` para localizar las solicitudes con `promo_interest = true` y responder al correo facilitado.
 
 | Variable | Uso |
 | --- | --- |
-| HUALY_OFFER_URL | Número comercial con código de país o enlace oficial de WhatsApp de Hualy |
 | HUALY_INFO_URL | Destino para conocer la solución comercial |
 | HUALY_OFFER_TERMS | Condiciones que se muestran antes de solicitar la oferta |
 | HUALY_LEAD_WEBHOOK_URL | Destino HTTPS opcional para avisar del guardado, con el consentimiento declarado. Supabase conserva el registro principal si falla el envío |

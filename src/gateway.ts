@@ -7,7 +7,6 @@ export type Env = {
   HUALY_GATEWAY_TOKEN?: string;
   HUALY_AI_ENVELOPE?: string;
   OPENAI_MODEL?: string;
-  HUALY_OFFER_URL?: string;
   HUALY_INFO_URL?: string;
   HUALY_OFFER_TERMS?: string;
   HUALY_LEAD_WEBHOOK_URL?: string;
@@ -37,35 +36,6 @@ const httpsLink = (value?: string) => {
     return "";
   }
 };
-function offerWhatsApp(value?: string) {
-  const configured = value?.trim() || "";
-  const phone = configured.replace(/[+\s()-]/g, "");
-  const link = /^[1-9]\d{6,14}$/.test(phone)
-    ? `https://wa.me/${phone}`
-    : httpsLink(configured);
-  if (!link) return "";
-
-  const url = new URL(link);
-  const directChat =
-    url.hostname === "wa.me" &&
-    /^\/(?:[1-9]\d{6,14}|message\/[A-Za-z0-9]+)\/?$/.test(url.pathname);
-  const sendLink =
-    url.hostname === "api.whatsapp.com" &&
-    /^\/send\/?$/.test(url.pathname) &&
-    /^[1-9]\d{6,14}$/.test(url.searchParams.get("phone") || "");
-  if (url.port || (!directChat && !sendLink)) return "";
-
-  const chat = new URL(
-    sendLink
-      ? `https://wa.me/${url.searchParams.get("phone")}`
-      : url.origin + url.pathname,
-  );
-  chat.searchParams.set(
-    "text",
-    "Hola, completé mi diagnóstico de Hualy Score y quiero solicitar el 50% de descuento en mi primer mes con Hualy.",
-  );
-  return chat.href;
-}
 async function readBody(req: Request) {
   const reader = req.body?.getReader();
   if (!reader) return {};
@@ -115,7 +85,6 @@ export async function gateway(
         terms:
           env.HUALY_OFFER_TERMS ||
           "50% sobre el primer mes con Hualy. El equipo confirmará la activación y las condiciones aplicables.",
-        offerUrl: offerWhatsApp(env.HUALY_OFFER_URL),
         infoUrl: httpsLink(env.HUALY_INFO_URL),
       });
     if (req.method !== "POST") throw new Problem(405, "Método no permitido.");
@@ -275,11 +244,7 @@ export async function gateway(
           console.warn("hualy_webhook_unavailable");
         }
       }
-      return json(
-        op === "promo"
-          ? { ...saved, whatsappUrl: offerWhatsApp(env.HUALY_OFFER_URL) }
-          : saved,
-      );
+      return json({ ok: true });
     }
     const payload =
       op === "manual"
