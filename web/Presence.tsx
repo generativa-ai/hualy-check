@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { View } from "../supabase/functions/_shared/types";
 import "./presence.css";
-import character from "./assets/hualy-personaje.png";
+import { Character } from "./Character";
 
 type Source = View["sources"][number];
 type Scene = {
@@ -312,9 +312,7 @@ export function InterviewIntro({
   return (
     <section className="hx-scene hx-intro">
       <div className="hx-stage">
-        <div className="hv-character" aria-hidden="true">
-          <img src={character} alt="" />
-        </div>
+        <Character />
         <div className="hx-caption">
           {view.context?.name || address(view.url)} · Entrevista
         </div>

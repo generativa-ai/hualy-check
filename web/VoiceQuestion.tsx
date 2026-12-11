@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play } from "lucide-react";
 import type { Question } from "../supabase/functions/_shared/types";
 import { ConversationAudio, listen, wavBase64 } from "./conversation";
-import character from "./assets/hualy-personaje.png";
+import { Character } from "./Character";
 
 type Props = {
   session: ConversationAudio;
@@ -23,6 +23,7 @@ type State =
   | "speaking"
   | "permission"
   | "listening"
+  | "thinking"
   | "hearing"
   | "transcribing"
   | "saving"
@@ -33,6 +34,7 @@ const labels: Record<State, string> = {
   speaking: "Hualy está hablando",
   permission: "Conectando el micrófono…",
   listening: "Te escucho. Puedes hablar.",
+  thinking: "Tómate tu tiempo. Sigo escuchando.",
   hearing: "Te estoy escuchando…",
   transcribing: "Entendiendo tu respuesta…",
   saving: "Guardando tu respuesta…",
@@ -81,6 +83,7 @@ export default function VoiceQuestion({
       active = false;
     };
   }, [state]);
+  const mouth = useRef<SVGGElement>(null);
   const controller = useRef<AbortController | null>(null),
     clip = useRef<ArrayBuffer | null>(null),
     meter = useRef<HTMLDivElement>(null);
@@ -132,21 +135,26 @@ export default function VoiceQuestion({
         throw Error("Pulsa Reanudar para activar el audio.");
       setState("permission");
       for (let tries = 0; tries < 2; tries++) {
-        const frames = await listen(
+        const text = await listen(
           session,
           signal,
-          (heard, level) => {
-            setState(heard ? "hearing" : "listening");
+          (heard, level, thinking) => {
+            setState(thinking ? "thinking" : heard ? "hearing" : "listening");
             meter.current?.style.setProperty("--level", String(level));
           },
+          async (frames) => {
+            const audio = await wavBase64(frames, session.context.sampleRate);
+            signal.throwIfAborted();
+            const response = await post("transcribe", {
+              audio,
+              mime: "audio/wav",
+            });
+            return (await response.json()).text || "";
+          },
+          (level) => mouth.current?.style.setProperty("--open", String(level)),
           tries === 0 ? decoded : undefined,
           () => setState("speaking"),
         );
-        signal.throwIfAborted();
-        setState("transcribing");
-        const audio = await wavBase64(frames, session.context.sampleRate);
-        const response = await post("transcribe", { audio, mime: "audio/wav" });
-        const text = (await response.json()).text?.trim();
         signal.throwIfAborted();
         if (text) {
           setNotice("");
@@ -196,9 +204,7 @@ export default function VoiceQuestion({
   return (
     <section className="hx-scene hx-intro hx-voice">
       <div className="hx-stage">
-        <div className="hv-character" data-state={state} aria-hidden="true">
-          <img src={character} alt="" />
-        </div>
+        <Character state={state} mouth={mouth} />
         <div className="hx-caption">
           Entrevista · Pregunta {index + 1} de {total}
         </div>

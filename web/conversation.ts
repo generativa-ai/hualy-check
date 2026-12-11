@@ -1,3 +1,4 @@
+import { endSilence } from "./turnTiming";
 // One audio context per interview. Start it from the user's initial gesture so
 // mobile browsers can also play subsequent questions without another tap.
 export class ConversationAudio {
@@ -56,10 +57,12 @@ export class ConversationAudio {
 export async function listen(
   audio: ConversationAudio,
   signal: AbortSignal,
-  activity: (speaking: boolean, level: number) => void,
+  activity: (speaking: boolean, level: number, thinking: boolean) => void,
+  transcribe: (frames: Float32Array[]) => Promise<string>,
+  mouth: (level: number) => void,
   prompt?: AudioBuffer,
   onSpeaking?: () => void,
-): Promise<Float32Array[]> {
+): Promise<string> {
   const mic = await audio.input(signal);
   signal.throwIfAborted();
   const ctx = audio.context;
@@ -72,6 +75,9 @@ export async function listen(
   return new Promise((resolve, reject) => {
     let playback: AudioBufferSourceNode | undefined;
     let cue: OscillatorNode | undefined;
+    const voiceAnalyser = ctx.createAnalyser();
+    voiceAnalyser.fftSize = 512;
+    const voiceWave = new Float32Array(voiceAnalyser.fftSize);
     let acknowledged = false;
     let waiting = 0;
     function stopOutput() {
@@ -81,6 +87,7 @@ export async function listen(
         playback.disconnect();
         playback = undefined;
       }
+      mouth(0);
       if (cue) {
         cue.stop();
         cue = undefined;
@@ -106,7 +113,38 @@ export async function listen(
       tone.start(t);
       tone.stop(t + 0.15);
     }
-    const frames: Float32Array[] = [];
+    let frames: Float32Array[] = [];
+    let segmentVoiced = false,
+      longestPause = 0,
+      pending = 0,
+      closed = false;
+    let text = "";
+    let uploads = Promise.resolve();
+    function queueSegment() {
+      if (!segmentVoiced) return;
+      const chunk = frames;
+      frames = [];
+      length = 0;
+      segmentVoiced = false;
+      pending++;
+      uploads = uploads
+        .then(async () => {
+          if (closed) return;
+          const piece = (await transcribe(chunk)).trim();
+          if (piece) text = [text, piece].filter(Boolean).join(" ");
+        })
+        .catch((error) => {
+          if (!closed)
+            fail(
+              error instanceof Error
+                ? error.message
+                : "Se interrumpió la transcripción.",
+            );
+        })
+        .finally(() => {
+          pending--;
+        });
+    }
     let length = 0,
       speech = 0,
       quiet = 0,
@@ -114,7 +152,9 @@ export async function listen(
       floor = 0.0008;
     const track = mic.getAudioTracks()[0];
     function cleanup() {
+      closed = true;
       stopOutput();
+      voiceAnalyser.disconnect();
       clearTimeout(deadline);
       node.onprocessorerror = null;
       node.port.onmessage = null;
@@ -127,7 +167,7 @@ export async function listen(
     }
     function finish() {
       cleanup();
-      resolve(frames);
+      resolve(text);
     }
     function fail(message: string) {
       cleanup();
@@ -140,16 +180,24 @@ export async function listen(
     function lost() {
       fail("El micrófono se desconectó. Conéctalo y reanuda la entrevista.");
     }
-    const deadline = window.setTimeout(() => {
-      if (speech) finish();
-      else
-        fail(
-          "No llega voz del micrófono. Comprueba la entrada seleccionada y reanuda cuando estés listo.",
-        );
-    }, 65000);
+    // A suspended device may stop delivering frames. Never submit a partial answer on timeout.
+    const stalled = () =>
+      fail(
+        "Se interrumpió la señal del micrófono. Reanuda cuando estés listo.",
+      );
+    let deadline = window.setTimeout(stalled, 25000);
     signal.addEventListener("abort", abort, { once: true });
     track.addEventListener("ended", lost, { once: true });
     node.port.onmessage = ({ data: frame }: { data: Float32Array }) => {
+      if (closed) return;
+      clearTimeout(deadline);
+      deadline = window.setTimeout(stalled, 25000);
+      if (playback) {
+        voiceAnalyser.getFloatTimeDomainData(voiceWave);
+        let power = 0;
+        for (const value of voiceWave) power += value * value;
+        mouth(Math.min(1, Math.sqrt(power / voiceWave.length) * 6));
+      }
       let energy = 0;
       for (const sample of frame) energy += sample * sample;
       const rms = Math.sqrt(energy / frame.length);
@@ -165,7 +213,12 @@ export async function listen(
         speech = 1;
         stopOutput();
       }
-      if (!playback) activity(!!speech, Math.min(1, rms * 16));
+      if (!playback)
+        activity(
+          !!speech,
+          Math.min(1, rms * 16),
+          !!speech && !detected && quiet >= rate * 0.9,
+        );
       if (!playback && !speech && (waiting += frame.length) > rate * 18) {
         fail(
           "No detecté voz. Comprueba el micrófono seleccionado y pulsa Reanudar.",
@@ -174,8 +227,13 @@ export async function listen(
       }
       frames.push(frame);
       length += frame.length;
-      if (!speech && length > rate * 0.55) length -= frames.shift()!.length;
+      if (!segmentVoiced && !detected && length > rate * 0.55)
+        length -= frames.shift()!.length;
       if (!speech) return;
+      if (detected) {
+        longestPause = Math.max(longestPause, quiet / rate);
+        segmentVoiced = true;
+      }
       quiet = detected ? 0 : quiet + frame.length;
       if (
         !acknowledged &&
@@ -185,7 +243,13 @@ export async function listen(
         acknowledged = true;
         acknowledge();
       }
-      if (quiet >= rate * 1.65 || length >= rate * 29.5) finish();
+      if (quiet >= rate * 1.5 || length >= rate * 29.4) queueSegment();
+      if (
+        !pending &&
+        !segmentVoiced &&
+        quiet / rate >= endSilence(text, longestPause)
+      )
+        finish();
     };
     node.onprocessorerror = () =>
       fail(
@@ -196,10 +260,12 @@ export async function listen(
     if (prompt) {
       playback = ctx.createBufferSource();
       playback.buffer = prompt;
-      playback.connect(ctx.destination);
+      playback.connect(voiceAnalyser);
+      voiceAnalyser.connect(ctx.destination);
       playback.onended = () => {
         playback?.disconnect();
         playback = undefined;
+        mouth(0);
       };
       playback.start();
       onSpeaking?.();
