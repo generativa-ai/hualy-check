@@ -247,7 +247,11 @@ function LeadForm({
   error: string;
   submit: (data: Record<string, unknown>) => void;
 }) {
-  const company = view.context?.name || view.manual?.name || "";
+  const company = view.manual?.name || view.context?.name || "";
+  const domain = new URL(view.url).hostname.replace(/^www\./, "");
+  const needsCompany =
+    !view.manual?.name &&
+    (!company || company.toLowerCase().replace(/^www\./, "") === domain);
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
@@ -280,16 +284,17 @@ function LeadForm({
           required
         />
       </label>
-      <label>
-        Empresa
-        <input
-          name="company"
-          defaultValue={company}
-          autoComplete="organization"
-          maxLength={110}
-          required
-        />
-      </label>
+      {needsCompany && (
+        <label>
+          Empresa
+          <input
+            name="company"
+            autoComplete="organization"
+            maxLength={110}
+            required
+          />
+        </label>
+      )}
       <label>
         WhatsApp <small>(opcional)</small>
         <input name="whatsapp" type="tel" autoComplete="tel" maxLength={32} />
