@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
 import {handle,publicAddress} from '../.local-data/server.mjs';
 import {pinnedTransport} from './node-transport.mjs';
-const port=Number(process.env.PORT||4173),host=process.env.HUALY_LISTEN||'127.0.0.1';
+const port=Number(process.env.PORT||4173),host=process.env.HUALY_LISTEN||'0.0.0.0';
 const transport=pinnedTransport(publicAddress);
 const server=createServer(async(req,res)=>{
   try{
