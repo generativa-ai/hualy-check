@@ -1,0 +1,105 @@
+.hualy-chart {
+  --chart-ink: #173b2b;
+  --chart-subtle: #465f50;
+  --chart-accent: #286348;
+  --chart-track: #d7dfd0;
+  --chart-grid: #c7d4c6;
+  --chart-tick: #a7b7a3;
+  --chart-surface: #f8faf3;
+  --chart-fill: rgb(74 138 85 / 16%);
+  --chart-pin: #edf6dd;
+  --chart-tip-bg: #183b2a;
+  --chart-tip-ink: #f4faf0;
+  color: var(--chart-ink);
+  font-family: inherit;
+}
+
+.hualy-chart[data-dark] {
+  --chart-ink: #f3f7e9;
+  --chart-subtle: #c1d1bb;
+  --chart-accent: #c4f76d;
+  --chart-track: #354b3c;
+  --chart-grid: #455c4a;
+  --chart-tick: #667c65;
+  --chart-surface: #1c3326;
+  --chart-fill: rgb(180 239 112 / 15%);
+  --chart-pin: #2d5333;
+  --chart-tip-bg: #e9f5d7;
+  --chart-tip-ink: #1b3a26;
+}
+
+.hualy-ring {
+  display: block;
+  width: min(100%, 9.75rem);
+  height: auto;
+  overflow: visible;
+}
+
+.hualy-ring--large { width: min(100%, 16rem); }
+.hualy-ring-tick { stroke: var(--chart-tick); stroke-width: .85; stroke-linecap: round; }
+.hualy-ring-track, .hualy-ring-progress { fill: none; stroke-width: 8; stroke-linecap: round; }
+.hualy-ring-track { stroke: var(--chart-track); }
+.hualy-ring-progress {
+  stroke: var(--chart-accent);
+  transition: stroke-dashoffset .5s ease;
+  animation: hualy-ring-draw .85s cubic-bezier(.2,.72,.18,1) both;
+}
+.hualy-ring-pin { fill: var(--chart-pin); animation: hualy-chart-appear .15s .7s both; }
+.hualy-ring-value, .hualy-ring-unit { font-family: inherit; font-variant-numeric: tabular-nums; }
+.hualy-ring-value { fill: var(--chart-ink); font-size: 3.05rem; font-weight: 600; letter-spacing: -.065em; }
+.hualy-ring-unit { fill: var(--chart-subtle); font-size: .82rem; font-weight: 550; }
+
+.hualy-radar {
+  position: relative;
+  width: 100%;
+  margin: 0;
+}
+.hualy-radar > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.hualy-radar-grid { fill: none; stroke: var(--chart-grid); stroke-width: 1; }
+.hualy-radar-axis { stroke: var(--chart-grid); stroke-width: .8; }
+.hualy-radar-axis[data-missing] { stroke-dasharray: 2.5 3.5; }
+.hualy-radar-shape, .hualy-radar-segment {
+  stroke: var(--chart-accent);
+  stroke-width: 2.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.hualy-radar-shape { fill: var(--chart-fill); }
+.hualy-radar-target { cursor: pointer; outline: none; }
+.hualy-radar-name { font-family: inherit; font-weight: 540; font-size: .84rem; fill: var(--chart-subtle); }
+.hualy-radar-target[data-active] .hualy-radar-name,
+.hualy-radar-target:focus-visible .hualy-radar-name { fill: var(--chart-ink); text-decoration: underline; text-underline-offset: 3px; }
+.hualy-radar-missing { font-size: .64rem; }
+.hualy-radar-dot { fill: var(--chart-accent); stroke: var(--chart-surface); stroke-width: 1.2; }
+.hualy-radar-halo { fill: var(--chart-fill); stroke: var(--chart-accent); stroke-width: .8; }
+.hualy-radar-tip {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: .25rem .5rem;
+  width: max-content;
+  max-width: 82%;
+  margin: 0;
+  padding: .42rem .72rem;
+  border-radius: .55rem;
+  background: var(--chart-tip-bg);
+  color: var(--chart-tip-ink);
+  box-shadow: 0 4px 12px rgb(12 31 19 / 14%);
+  font-size: .8rem;
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+.hualy-radar-tip strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+@keyframes hualy-ring-draw { from { stroke-dashoffset: 100; } }
+@keyframes hualy-chart-appear { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .hualy-ring-progress, .hualy-ring-pin { animation: none; transition: none; }
+}

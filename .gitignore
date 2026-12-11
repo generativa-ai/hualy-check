@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.sites-*
+.local-data/
+.supabase/
+supabase/.temp/
+*.log
+.DS_Store
