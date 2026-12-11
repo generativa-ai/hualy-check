@@ -144,7 +144,7 @@ export async function gateway(
         "content-type": "application/json",
         "x-hualy-gateway": token!,
       };
-      if (action === "report" || action === "context") {
+      if (action === "report" || action === "context" || action === "answers") {
         headers["x-hualy-ai-envelope"] = env.HUALY_AI_ENVELOPE || "";
         headers["x-hualy-model"] = env.OPENAI_MODEL || "gpt-4.1-mini";
       }

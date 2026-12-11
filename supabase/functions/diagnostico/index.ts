@@ -10,7 +10,11 @@ import {
   type Row,
 } from "../_shared/types.ts";
 import { fingerprint, openEnvelope, randomToken } from "../_shared/crypto.ts";
-import { interviewWithAI, enrichReport } from "../_shared/ai.ts";
+import {
+  interviewWithAI,
+  enrichReport,
+  adaptNextQuestion,
+} from "../_shared/ai.ts";
 import { buildReport } from "../_shared/scoring.ts";
 
 declare const Deno: {
@@ -389,15 +393,48 @@ Deno.serve(async (req) => {
       const answers = readAnswers(b.answers);
       if (JSON.stringify(readAnswers(r.answers)) === JSON.stringify(answers))
         return response({ view: publicView(r) });
-      return response({
-        view: publicView(
-          await update(
-            r.id,
-            { answers, phase: "interview", report: null, share_id: null },
-            "&phase=eq." + r.phase + unlocked(),
+      const ticket = await lease(r);
+      try {
+        const current = await own(b);
+        if (
+          JSON.stringify(readAnswers(current.answers)) !==
+          JSON.stringify(readAnswers(r.answers))
+        )
+          stop(
+            409,
+            "La entrevista cambió en otra ventana. Actualízala para continuar.",
+          );
+        const questions = await adaptNextQuestion(
+          current.questions,
+          current.answers,
+          answers,
+          current.context,
+          async () => {
+            await throttle("turn:" + r.id, 16, 3600);
+            await throttle("turn:all", 1200, 86400);
+            return ai();
+          },
+        );
+        return response({
+          view: publicView(
+            await update(
+              r.id,
+              {
+                ...release,
+                answers,
+                questions,
+                phase: "interview",
+                report: null,
+                share_id: null,
+              },
+              withLease(ticket),
+            ),
           ),
-        ),
-      });
+        });
+      } catch (e) {
+        await update(r.id, release, withLease(ticket));
+        throw e;
+      }
     }
     phase(r, "done");
     if (b.op === "share") {

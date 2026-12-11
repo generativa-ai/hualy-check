@@ -2,6 +2,9 @@ import { commercialSpanish } from "./locales/es.ts";
 import {
   answerIds,
   dimensions,
+  known,
+  fold,
+  type Question,
   plain,
   type Context,
   type Manual,
@@ -69,6 +72,7 @@ async function interpret(
   instructions: string,
   input: unknown,
   limit: number,
+  timeout = 35000,
 ) {
   if (!config.key) throw Error("unconfigured");
   const res = await fetch("https://api.openai.com/v1/responses", {
@@ -90,7 +94,7 @@ async function interpret(
       input: JSON.stringify(input).slice(0, 19000),
       text: { format: { type: "json_schema", name, schema, strict: true } },
     }),
-    signal: AbortSignal.timeout(35000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) {
     await res.body?.cancel();
@@ -152,6 +156,80 @@ export async function interviewWithAI(
     c.aiNotice = humanAiError(e);
   }
   return { context: c, questions: qs };
+}
+function transitionWithoutAI(previous: string, next: Question) {
+  const original = next.baseTitle || next.title;
+  if (!previous) return original;
+  if (!known(fold(previous))) return "Podemos dejar ese dato pendiente. " + original;
+  const words = scrub(previous).replace(/[.!?]+$/, "");
+  // A short literal keeps the user's qualifiers intact when interpretation is unavailable.
+  if (words.length <= 95) return "Mencionaste «" + words + "». " + original;
+  const bridges: Partial<Record<Question["id"], string>> = {
+    volume: "Ya me contaste cómo te encuentran.",
+    response: "Pasemos de cuántas consultas llegan a cómo las atiendes.",
+    follow: "Sigamos con lo que ocurre después de esa primera respuesta.",
+    challenge: "Ya veo cómo manejas el seguimiento.",
+  };
+  const bridge = bridges[next.id];
+  return bridge ? bridge + " " + original : original;
+}
+
+export async function adaptNextQuestion(
+  questions: Question[],
+  previous: Answers,
+  answers: Answers,
+  context: Context | null,
+  config: () => Promise<AiConfig>,
+): Promise<Question[]> {
+  const changed = questions.findIndex((q) => answers[q.id] !== previous[q.id]);
+  if (changed < 0 || changed === questions.length - 1) return questions;
+  const updated = questions.map((q, index) => {
+    if (index <= changed) return q;
+    return {
+      ...q,
+      baseTitle: q.baseTitle || q.title,
+      title: transitionWithoutAI(answers[questions[index - 1].id] || "", q),
+    };
+  });
+  const next = updated[changed + 1];
+  const last = answers[questions[changed].id];
+  if (!last || !known(fold(last))) return updated;
+  const history = questions.slice(0, changed + 1).map((q) => ({
+    pregunta: q.title,
+    respuesta: scrub(answers[q.id] || ""),
+  }));
+  try {
+    const result = await interpret(
+      await config(),
+      "hualy_conversation_turn",
+      obj({ apoyo: str, pregunta: str }),
+      "Conduce una entrevista hablada. Redacta el próximo turno como una sola pregunta natural de tú, opcionalmente precedida por una frase breve. Enlaza un detalle concreto de la última respuesta con el tema siguiente. Integra ese detalle en la pregunta cuando suene natural. No repitas literalmente toda la respuesta ni uses muletillas de aprobación. Si ya adelantó parte del dato, pregunta solo por el matiz que falta, o pide confirmar el valor concreto dentro de la pregunta de modo que pueda responder con ese valor. La nueva respuesta debe seguir siendo compatible con la finalidad, el alcance (p. ej. total mensual de todos los canales) y las opciones originales. Respeta negaciones, aproximaciones y excepciones. No evalúes ni aconsejes. En apoyo copia un fragmento literal relevante de la última respuesta. Máximo 38 palabras en pregunta.",
+      {
+        historial: history,
+        modelo: context?.model,
+        negocio: context?.name,
+        proxima: next.baseTitle,
+        opciones: next.options,
+      },
+      260,
+      5500,
+    );
+    const support = plain(result.apoyo, 180),
+      title = plain(result.pregunta, 290);
+    if (
+      support &&
+      history[history.length - 1].respuesta
+        .toLowerCase()
+        .includes(support.toLowerCase()) &&
+      title.length >= 12 &&
+      title.endsWith("?") &&
+      title.split("?").length === 2
+    )
+      next.title = title;
+  } catch {
+    /* Keep the grounded transition when the model or budget is unavailable. */
+  }
+  return updated;
 }
 export async function enrichReport(
   r: Report,

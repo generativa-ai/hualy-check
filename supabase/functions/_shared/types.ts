@@ -81,7 +81,12 @@ export const answerIds = [
 ] as const;
 export type AnswerId = (typeof answerIds)[number];
 export type Answers = Partial<Record<AnswerId, string>>;
-export type Question = { id: AnswerId; title: string; options: string[] };
+export type Question = {
+  id: AnswerId;
+  title: string;
+  baseTitle?: string;
+  options: string[];
+};
 export type Evidence = { origin: Origin; text: string; url?: string };
 export type Dimension = {
   id: DimensionId;
