@@ -1,129 +1,435 @@
-import {answerIds,plain,publicView,type Answers,type Manual,type Page,type Phase,type Row} from '../_shared/types.ts';
-import {fingerprint,openEnvelope,randomToken} from '../_shared/crypto.ts';
-import {interviewWithAI,enrichReport} from '../_shared/ai.ts';
-import {buildReport} from '../_shared/scoring.ts';
+import {
+  answerIds,
+  plain,
+  publicView,
+  type Answers,
+  type Manual,
+  type Page,
+  type Phase,
+  type Row,
+} from "../_shared/types.ts";
+import { fingerprint, openEnvelope, randomToken } from "../_shared/crypto.ts";
+import { interviewWithAI, enrichReport } from "../_shared/ai.ts";
+import { buildReport } from "../_shared/scoring.ts";
 
-declare const Deno:{env:{get:(key:string)=>string|undefined};serve:(fn:(req:Request)=>Promise<Response>)=>void};
-type Payload={op:string;id?:string;token?:string;client?:string;url?:string;stage?:'home'|'more';lease?:string;pages?:Page[];missed?:string[];manual?:Manual;answers?:Answers;share?:string;lead?:{name?:string;email?:string;company?:string;whatsapp?:string;consent?:boolean}};
-class ApiError extends Error {constructor(public status:number,message:string){super(message)}}
-const stop=(status:number,message:string):never=>{throw new ApiError(status,message)};
-const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-function response(data:unknown,status=200){return Response.json(data,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}})}
-const dbUrl=Deno.env.get('SUPABASE_URL')!;
-const modernKeys=JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS')||'{}');
-const dbKey=modernKeys.default||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'';
-async function db(path:string,method='GET',body?:unknown,prefer='return=representation'){
-  const headers:Record<string,string>={apikey:dbKey,'content-type':'application/json',Prefer:prefer};
-  if(dbKey.startsWith('eyJ'))headers.authorization='Bearer '+dbKey;
-  const r=await fetch(dbUrl+'/rest/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(9000)});
-  if(!r.ok){console.error('hualy_database',method,path.split('?')[0],r.status);throw new ApiError(503,'El almacenamiento no respondió. Vuelve a intentarlo.')}
-  const data=await r.text();return data?JSON.parse(data):null;
+declare const Deno: {
+  env: { get: (key: string) => string | undefined };
+  serve: (fn: (req: Request) => Promise<Response>) => void;
+};
+type Payload = {
+  op: string;
+  id?: string;
+  token?: string;
+  client?: string;
+  url?: string;
+  stage?: "home" | "more";
+  lease?: string;
+  pages?: Page[];
+  missed?: string[];
+  manual?: Manual;
+  answers?: Answers;
+  share?: string;
+  lead?: {
+    name?: string;
+    email?: string;
+    company?: string;
+    whatsapp?: string;
+    consent?: boolean;
+  };
+};
+class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
-async function throttle(bucket:string,max:number,seconds:number){
-  if(!await db('rpc/hualy_take_limit','POST',{p_bucket:bucket,p_limit:max,p_seconds:seconds}))stop(429,'Se alcanzó el límite de solicitudes. Inténtalo más tarde.');
+const stop = (status: number, message: string): never => {
+  throw new ApiError(status, message);
+};
+const uuid =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+function response(data: unknown, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: {
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
-async function update(id:string,patch:Partial<Row>,condition=''):Promise<Row>{
-  const rows=await db('hualy_assessments?id=eq.'+id+condition,'PATCH',patch);
-  if(!rows?.length)stop(409,'Otra operación está en curso. Vuelve a intentar en unos segundos.');
+const dbUrl = Deno.env.get("SUPABASE_URL")!;
+const modernKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+const dbKey =
+  modernKeys.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+async function db(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  prefer = "return=representation",
+) {
+  const headers: Record<string, string> = {
+    apikey: dbKey,
+    "content-type": "application/json",
+    Prefer: prefer,
+  };
+  if (dbKey.startsWith("eyJ")) headers.authorization = "Bearer " + dbKey;
+  const r = await fetch(dbUrl + "/rest/v1/" + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: "error",
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!r.ok) {
+    console.error("hualy_database", method, path.split("?")[0], r.status);
+    throw new ApiError(
+      503,
+      "El almacenamiento no respondió. Vuelve a intentarlo.",
+    );
+  }
+  const data = await r.text();
+  return data ? JSON.parse(data) : null;
+}
+async function throttle(bucket: string, max: number, seconds: number) {
+  if (
+    !(await db("rpc/hualy_take_limit", "POST", {
+      p_bucket: bucket,
+      p_limit: max,
+      p_seconds: seconds,
+    }))
+  )
+    stop(429, "Se alcanzó el límite de solicitudes. Inténtalo más tarde.");
+}
+async function update(
+  id: string,
+  patch: Partial<Row>,
+  condition = "",
+): Promise<Row> {
+  const rows = await db(
+    "hualy_assessments?id=eq." + id + condition,
+    "PATCH",
+    patch,
+  );
+  if (!rows?.length)
+    stop(
+      409,
+      "Otra operación está en curso. Vuelve a intentar en unos segundos.",
+    );
   return rows[0];
 }
-async function own(b:Payload):Promise<Row>{
-  if(!uuid.test(b.id||'')||!/^[a-f0-9]{64}$/.test(b.token||''))return stop(404,'No se encontró el diagnóstico privado.');
-  const rows=await db('hualy_assessments?id=eq.'+b.id+'&owner_hash=eq.'+await fingerprint(b.token!));
-  if(!rows[0])stop(404,'No se encontró el diagnóstico privado.');return rows[0];
+async function own(b: Payload): Promise<Row> {
+  if (!uuid.test(b.id || "") || !/^[a-f0-9]{64}$/.test(b.token || ""))
+    return stop(404, "No se encontró el diagnóstico privado.");
+  const rows = await db(
+    "hualy_assessments?id=eq." +
+      b.id +
+      "&owner_hash=eq." +
+      (await fingerprint(b.token!)),
+  );
+  if (!rows[0]) stop(404, "No se encontró el diagnóstico privado.");
+  return rows[0];
 }
-function phase(r:Row,...allowed:Phase[]){if(!allowed.includes(r.phase))stop(409,'Esta etapa ya cambió. Actualiza el diagnóstico para continuar.')}
-const unlocked=()=>'&or=(lease_id.is.null,lease_until.lt.'+encodeURIComponent(new Date().toISOString())+')';
-async function lease(r:Row){const id=crypto.randomUUID();await update(r.id,{lease_id:id,lease_until:new Date(Date.now()+85000).toISOString()},'&phase=eq.'+r.phase+unlocked());return id}
-const release={lease_id:null,lease_until:null};
-const withLease=(id:string)=>'&lease_id=eq.'+id;
-function readAnswers(input:unknown,required=false):Answers{
-  if(!input||typeof input!=='object'||Object.keys(input).some(k=>!answerIds.includes(k as typeof answerIds[number])))return stop(422,'Revisa las respuestas de la entrevista.');
-  const a=Object.fromEntries(answerIds.map(k=>[k,plain((input as Answers)[k],350)]).filter(([,v])=>v));
-  if(required&&Object.keys(a).length!==answerIds.length)stop(422,'Responde las cinco preguntas. También puedes elegir «No lo sé» o «No aplica».');return a;
+function phase(r: Row, ...allowed: Phase[]) {
+  if (!allowed.includes(r.phase))
+    stop(409, "Esta etapa ya cambió. Actualiza el diagnóstico para continuar.");
 }
-let approvedFingerprint='';let validUntil=0;
-async function authenticate(token:string){
-  if(!/^[a-f0-9]{64}$/.test(token))stop(403,'Acceso no autorizado.');
-  if(Date.now()>validUntil){const settings=await db('hualy_gateway?id=eq.1&select=fingerprint');approvedFingerprint=settings[0]?.fingerprint||'';validUntil=Date.now()+(approvedFingerprint?60000:1000)}
-  if(await fingerprint(token)!==approvedFingerprint)stop(403,'Acceso no autorizado.');
+const unlocked = () =>
+  "&or=(lease_id.is.null,lease_until.lt." +
+  encodeURIComponent(new Date().toISOString()) +
+  ")";
+async function lease(r: Row) {
+  const id = crypto.randomUUID();
+  await update(
+    r.id,
+    { lease_id: id, lease_until: new Date(Date.now() + 85000).toISOString() },
+    "&phase=eq." + r.phase + unlocked(),
+  );
+  return id;
 }
-Deno.serve(async req=>{
-  try{
-    if(req.method!=='POST')return response({error:'Método no permitido.'},405);
-    const gate=req.headers.get('x-hualy-gateway')||'';await authenticate(gate);
-    const raw=await req.text();if(raw.length>135000)stop(413,'Solicitud demasiado grande.');
-    const b=JSON.parse(raw) as Payload;if(!b||typeof b.op!=='string')stop(400,'Solicitud inválida.');
-    const ip=plain(b.client,72);if(!/^[a-f0-9]{64}$/.test(ip))stop(400,'Solicitud inválida.');
-    await throttle('api:'+ip,180,600);
-    const ai=async()=>({key:Deno.env.get('OPENAI_API_KEY')||await openEnvelope(gate,req.headers.get('x-hualy-ai-envelope')||''),model:Deno.env.get('OPENAI_MODEL')||req.headers.get('x-hualy-model')||'gpt-4.1-mini'});
-    if(b.op==='start'){
-      await throttle('start:'+ip,8,3600);await throttle('start:all',160,86400);
-      const token=randomToken();const rows=await db('hualy_assessments','POST',{owner_hash:await fingerprint(token),url:plain(b.url,1500),phase:'new'});
-      return response({view:publicView(rows[0]),token},201);
+const release = { lease_id: null, lease_until: null };
+const withLease = (id: string) => "&lease_id=eq." + id;
+function readAnswers(input: unknown, required = false): Answers {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Object.keys(input).some(
+      (k) => !answerIds.includes(k as (typeof answerIds)[number]),
+    )
+  )
+    return stop(422, "Revisa las respuestas de la entrevista.");
+  const a = Object.fromEntries(
+    answerIds
+      .map((k) => [k, plain((input as Answers)[k], 350)])
+      .filter(([, v]) => v),
+  );
+  if (required && Object.keys(a).length !== answerIds.length)
+    stop(
+      422,
+      "Responde las cinco preguntas. También puedes elegir «No lo sé» o «No aplica».",
+    );
+  return a;
+}
+let approvedFingerprint = "";
+let validUntil = 0;
+async function authenticate(token: string) {
+  if (!/^[a-f0-9]{64}$/.test(token)) stop(403, "Acceso no autorizado.");
+  if (Date.now() > validUntil) {
+    const settings = await db("hualy_gateway?id=eq.1&select=fingerprint");
+    approvedFingerprint = settings[0]?.fingerprint || "";
+    validUntil = Date.now() + (approvedFingerprint ? 60000 : 1000);
+  }
+  if ((await fingerprint(token)) !== approvedFingerprint)
+    stop(403, "Acceso no autorizado.");
+}
+Deno.serve(async (req) => {
+  try {
+    if (req.method !== "POST")
+      return response({ error: "Método no permitido." }, 405);
+    const gate = req.headers.get("x-hualy-gateway") || "";
+    await authenticate(gate);
+    const raw = await req.text();
+    if (raw.length > 135000) stop(413, "Solicitud demasiado grande.");
+    const b = JSON.parse(raw) as Payload;
+    if (!b || typeof b.op !== "string") stop(400, "Solicitud inválida.");
+    const ip = plain(b.client, 72);
+    if (!/^[a-f0-9]{64}$/.test(ip)) stop(400, "Solicitud inválida.");
+    await throttle("api:" + ip, 180, 600);
+    const ai = async () => ({
+      key:
+        Deno.env.get("OPENAI_API_KEY") ||
+        (await openEnvelope(
+          gate,
+          req.headers.get("x-hualy-ai-envelope") || "",
+        )),
+      model:
+        Deno.env.get("OPENAI_MODEL") ||
+        req.headers.get("x-hualy-model") ||
+        "gpt-4.1-mini",
+    });
+    if (b.op === "start") {
+      await throttle("start:" + ip, 8, 3600);
+      await throttle("start:all", 160, 86400);
+      const token = randomToken();
+      const rows = await db("hualy_assessments", "POST", {
+        owner_hash: await fingerprint(token),
+        url: plain(b.url, 1500),
+        phase: "new",
+      });
+      return response({ view: publicView(rows[0]), token }, 201);
     }
-    if(b.op==='shared'){
-      if(!uuid.test(b.share||''))stop(404,'Resumen no encontrado.');
-      const rows=await db('hualy_assessments?share_id=eq.'+b.share+'&phase=eq.done&select=url,report');
-      if(!rows[0]?.report)stop(404,'Este resumen ya no está disponible.');
-      const {url,report}=rows[0] as Row;return response({business:new URL(url).hostname,score:report!.score,coverage:report!.coverage,classification:report!.classification,dimensions:report!.dimensions.map(d=>({label:d.label,score:d.score}))});
+    if (b.op === "shared") {
+      if (!uuid.test(b.share || "")) stop(404, "Resumen no encontrado.");
+      const rows = await db(
+        "hualy_assessments?share_id=eq." +
+          b.share +
+          "&phase=eq.done&select=url,report",
+      );
+      if (!rows[0]?.report) stop(404, "Este resumen ya no está disponible.");
+      const { url, report } = rows[0] as Row;
+      return response({
+        business: new URL(url).hostname,
+        score: report!.score,
+        coverage: report!.coverage,
+        classification: report!.classification,
+        dimensions: report!.dimensions.map((d) => ({
+          label: d.label,
+          score: d.score,
+        })),
+      });
     }
-    const r=await own(b);
-    if(b.op==='get'){
-      const saved=!!(await db('hualy_leads?assessment_id=eq.'+r.id+'&select=assessment_id')).length;
-      return response({view:{...publicView(r),saved}});
+    const r = await own(b);
+    if (b.op === "get") {
+      const saved = !!(
+        await db(
+          "hualy_leads?assessment_id=eq." + r.id + "&select=assessment_id",
+        )
+      ).length;
+      return response({ view: { ...publicView(r), saved } });
     }
-    if(b.op==='claimCrawl'){
-      const home=b.stage==='home',expected=home?'new':'home';
-      if(r.phase!==expected)return response({view:publicView(r)});
-      const ticket=await lease(r);
-      return response({lease:ticket,url:r.url,targets:home?[r.url]:(r.pages[0]?.next||[]).slice(0,4).map(p=>p.url)});
+    if (b.op === "claimCrawl") {
+      const home = b.stage === "home",
+        expected = home ? "new" : "home";
+      if (r.phase !== expected) return response({ view: publicView(r) });
+      const ticket = await lease(r);
+      return response({
+        lease: ticket,
+        url: r.url,
+        targets: home
+          ? [r.url]
+          : (r.pages[0]?.next || []).slice(0, 4).map((p) => p.url),
+      });
     }
-    if(b.op==='finishCrawl'){
-      if(!uuid.test(b.lease||'')||r.lease_id!==b.lease)stop(409,'La exploración ya cambió.');
-      const home=r.phase==='new';phase(r,'new','home');
-      const supplied=(b.pages||[]).slice(0,home?1:4);
-      const pages=[...r.pages,...supplied].slice(0,5);
-      const next=await update(r.id,{...release,pages,missed:[...r.missed,...(b.missed||[]).slice(0,4).map(v=>plain(v,220))],phase:home?(pages.length?'home':'manual'):'context'},withLease(b.lease!));
-      return response({view:publicView(next)});
+    if (b.op === "finishCrawl") {
+      if (!uuid.test(b.lease || "") || r.lease_id !== b.lease)
+        stop(409, "La exploración ya cambió.");
+      const home = r.phase === "new";
+      phase(r, "new", "home");
+      const supplied = (b.pages || []).slice(0, home ? 1 : 4);
+      const pages = [...r.pages, ...supplied].slice(0, 5);
+      const next = await update(
+        r.id,
+        {
+          ...release,
+          pages,
+          missed: [
+            ...r.missed,
+            ...(b.missed || []).slice(0, 4).map((v) => plain(v, 220)),
+          ],
+          phase: home ? (pages.length ? "home" : "manual") : "context",
+        },
+        withLease(b.lease!),
+      );
+      return response({ view: publicView(next) });
     }
-    if(b.op==='manual'){
-      phase(r,'manual');const m=b.manual;if(!m||!plain(m.name,90)||plain(m.description,420).length<12||!['store','leads','mixed','unknown'].includes(m.model))stop(422,'Indica el nombre y describe el negocio en al menos 12 caracteres.');
-      const manual={name:plain(m!.name,90),description:plain(m!.description,420),model:m!.model,channels:plain(m!.channels,160)};
-      return response({view:publicView(await update(r.id,{phase:'context',manual},'&phase=eq.manual'))});
+    if (b.op === "manual") {
+      phase(r, "manual");
+      const m = b.manual;
+      if (
+        !m ||
+        !plain(m.name, 90) ||
+        plain(m.description, 420).length < 12 ||
+        !["store", "leads", "mixed", "unknown"].includes(m.model)
+      )
+        stop(
+          422,
+          "Indica el nombre y describe el negocio en al menos 12 caracteres.",
+        );
+      const manual = {
+        name: plain(m!.name, 90),
+        description: plain(m!.description, 420),
+        model: m!.model,
+        channels: plain(m!.channels, 160),
+      };
+      return response({
+        view: publicView(
+          await update(r.id, { phase: "context", manual }, "&phase=eq.manual"),
+        ),
+      });
     }
-    if(b.op==='context'||b.op==='report'){
-      const interview=b.op==='context';
-      if((interview&&['interview','done'].includes(r.phase))||(!interview&&r.phase==='done'))return response({view:publicView(r)});
-      phase(r,interview?'context':'interview');const answers=interview?r.answers:readAnswers(b.answers||r.answers,true);
-      await throttle('ai:'+r.id,8,3600);await throttle('ai:all',350,86400);
-      const ticket=await lease(r);
-      try{
-        const config=await ai();let patch:Partial<Row>;
-        if(interview){const result=await interviewWithAI(r.pages,r.manual,r.url,config);patch={...result,phase:'interview'}}
-        else {const report=buildReport(r.pages,r.context!,answers,r.manual);patch={report:await enrichReport(report,r.context!,answers,config),answers,phase:'done'}}
-        return response({view:publicView(await update(r.id,{...release,...patch},withLease(ticket)))});
-      }catch(e){await update(r.id,release,withLease(ticket));throw e}
+    if (b.op === "context" || b.op === "report") {
+      const interview = b.op === "context";
+      if (
+        (interview && ["interview", "done"].includes(r.phase)) ||
+        (!interview && r.phase === "done")
+      )
+        return response({ view: publicView(r) });
+      phase(r, interview ? "context" : "interview");
+      const answers = interview
+        ? r.answers
+        : readAnswers(b.answers || r.answers, true);
+      await throttle("ai:" + r.id, 8, 3600);
+      await throttle("ai:all", 350, 86400);
+      const ticket = await lease(r);
+      try {
+        const config = await ai();
+        let patch: Partial<Row>;
+        if (interview) {
+          const result = await interviewWithAI(
+            r.pages,
+            r.manual,
+            r.url,
+            config,
+          );
+          patch = { ...result, phase: "interview" };
+        } else {
+          const report = buildReport(r.pages, r.context!, answers, r.manual);
+          patch = {
+            report: await enrichReport(report, r.context!, answers, config),
+            answers,
+            phase: "done",
+          };
+        }
+        return response({
+          view: publicView(
+            await update(r.id, { ...release, ...patch }, withLease(ticket)),
+          ),
+        });
+      } catch (e) {
+        await update(r.id, release, withLease(ticket));
+        throw e;
+      }
     }
-    if(b.op==='answers'){
-      phase(r,'interview','done');const answers=readAnswers(b.answers);
-      if(JSON.stringify(readAnswers(r.answers))===JSON.stringify(answers))return response({view:publicView(r)});
-      return response({view:publicView(await update(r.id,{answers,phase:'interview',report:null,share_id:null},'&phase=eq.'+r.phase+unlocked()))});
+    if (b.op === "answers") {
+      phase(r, "interview", "done");
+      const answers = readAnswers(b.answers);
+      if (JSON.stringify(readAnswers(r.answers)) === JSON.stringify(answers))
+        return response({ view: publicView(r) });
+      return response({
+        view: publicView(
+          await update(
+            r.id,
+            { answers, phase: "interview", report: null, share_id: null },
+            "&phase=eq." + r.phase + unlocked(),
+          ),
+        ),
+      });
     }
-    phase(r,'done');
-    if(b.op==='share'){
-      if(r.share_id)return response({share:r.share_id});
-      const latest=await db('hualy_assessments?id=eq.'+r.id+'&phase=eq.done&share_id=is.null','PATCH',{share_id:crypto.randomUUID()});
-      return response({share:latest[0]?.share_id||(await own(b)).share_id});
+    phase(r, "done");
+    if (b.op === "share") {
+      if (r.share_id) return response({ share: r.share_id });
+      const latest = await db(
+        "hualy_assessments?id=eq." + r.id + "&phase=eq.done&share_id=is.null",
+        "PATCH",
+        { share_id: crypto.randomUUID() },
+      );
+      return response({
+        share: latest[0]?.share_id || (await own(b)).share_id,
+      });
     }
-    if(b.op==='promo'){if(r.report?.match.level!=='Alta')stop(422,'La promoción corresponde a compatibilidad alta.');await update(r.id,{promo_interest:true});return response({ok:true})}
-    if(b.op==='save'){
-      const l=b.lead;if(!l||!plain(l.name,90)||!plain(l.company,110)||!/^.{1,80}@[^\s@.]+(?:\.[^\s@.]+)+$/.test(plain(l.email,190))||typeof l.consent!=='boolean')stop(422,'Revisa el nombre, la empresa y el correo.');
-      const whatsapp=plain(l!.whatsapp,35);if(whatsapp&&!/^\+?[\d\s().-]{6,32}$/.test(whatsapp))stop(422,'Revisa el número de WhatsApp.');
-      const lead={assessment_id:r.id,name:plain(l!.name,90),email:plain(l!.email,190).toLowerCase(),company:plain(l!.company,110),whatsapp:whatsapp||null,commercial_consent:l!.consent,consent_at:l!.consent?new Date().toISOString():null};
-      await db('hualy_leads?on_conflict=assessment_id','POST',lead,'resolution=merge-duplicates,return=minimal');
-      return response({ok:true});
+    if (b.op === "promo") {
+      if (r.report?.match.level !== "Alta")
+        stop(422, "La promoción corresponde a compatibilidad alta.");
+      await update(r.id, { promo_interest: true });
+      return response({ ok: true });
     }
-    return response({error:'Acción desconocida.'},404);
-  }catch(e){if(e instanceof ApiError)return response({error:e.message},e.status);if(e instanceof SyntaxError)return response({error:'JSON inválido.'},400);console.error('hualy_operation_failed',e instanceof Error?e.name:'Unknown');return response({error:'No se pudo completar esta etapa. Puedes volver a intentarlo.'},503)}
+    if (b.op === "save") {
+      const l = b.lead;
+      if (
+        !l ||
+        !plain(l.name, 90) ||
+        !plain(l.company, 110) ||
+        !/^[^\s@]{1,64}@[^\s@.]+(?:\.[^\s@.]+)+$/.test(plain(l.email, 190)) ||
+        typeof l.consent !== "boolean"
+      )
+        stop(422, "Revisa el nombre, la empresa y el correo.");
+      const whatsapp = plain(l!.whatsapp, 35);
+      if (
+        whatsapp &&
+        (!/^\+?[\d\s().-]{6,32}$/.test(whatsapp) ||
+          whatsapp.replace(/\D/g, "").length < 6)
+      )
+        stop(422, "Revisa el número de WhatsApp.");
+      const lead = {
+        assessment_id: r.id,
+        name: plain(l!.name, 90),
+        email: plain(l!.email, 190).toLowerCase(),
+        company: plain(l!.company, 110),
+        whatsapp: whatsapp || null,
+        commercial_consent: l!.consent,
+        consent_at: l!.consent ? new Date().toISOString() : null,
+      };
+      await db(
+        "hualy_leads?on_conflict=assessment_id",
+        "POST",
+        lead,
+        "resolution=merge-duplicates,return=minimal",
+      );
+      return response({ ok: true });
+    }
+    return response({ error: "Acción desconocida." }, 404);
+  } catch (e) {
+    if (e instanceof ApiError) return response({ error: e.message }, e.status);
+    if (e instanceof SyntaxError)
+      return response({ error: "JSON inválido." }, 400);
+    console.error(
+      "hualy_operation_failed",
+      e instanceof Error ? e.name : "Unknown",
+    );
+    return response(
+      { error: "No se pudo completar esta etapa. Puedes volver a intentarlo." },
+      503,
+    );
+  }
 });

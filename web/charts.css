@@ -35,43 +35,111 @@
   overflow: visible;
 }
 
-.hualy-ring--large { width: min(100%, 16rem); }
-.hualy-ring-tick { stroke: var(--chart-tick); stroke-width: .85; stroke-linecap: round; }
-.hualy-ring-track, .hualy-ring-progress { fill: none; stroke-width: 8; stroke-linecap: round; }
-.hualy-ring-track { stroke: var(--chart-track); }
+.hualy-ring--large {
+  width: min(100%, 16rem);
+}
+.hualy-ring-tick {
+  stroke: var(--chart-tick);
+  stroke-width: 0.85;
+  stroke-linecap: round;
+}
+.hualy-ring-track,
+.hualy-ring-progress {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.hualy-ring-track {
+  stroke: var(--chart-track);
+}
 .hualy-ring-progress {
   stroke: var(--chart-accent);
-  transition: stroke-dashoffset .5s ease;
-  animation: hualy-ring-draw .85s cubic-bezier(.2,.72,.18,1) both;
+  transition: stroke-dashoffset 0.5s ease;
+  animation: hualy-ring-draw 0.85s cubic-bezier(0.2, 0.72, 0.18, 1) both;
 }
-.hualy-ring-pin { fill: var(--chart-pin); animation: hualy-chart-appear .15s .7s both; }
-.hualy-ring-value, .hualy-ring-unit { font-family: inherit; font-variant-numeric: tabular-nums; }
-.hualy-ring-value { fill: var(--chart-ink); font-size: 3.05rem; font-weight: 600; letter-spacing: -.065em; }
-.hualy-ring-unit { fill: var(--chart-subtle); font-size: .82rem; font-weight: 550; }
+.hualy-ring-pin {
+  fill: var(--chart-pin);
+  animation: hualy-chart-appear 0.15s 0.7s both;
+}
+.hualy-ring-value,
+.hualy-ring-unit {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.hualy-ring-value {
+  fill: var(--chart-ink);
+  font-size: 3.05rem;
+  font-weight: 600;
+  letter-spacing: -0.065em;
+}
+.hualy-ring-unit {
+  fill: var(--chart-subtle);
+  font-size: 0.82rem;
+  font-weight: 550;
+}
 
 .hualy-radar {
   position: relative;
   width: 100%;
   margin: 0;
 }
-.hualy-radar > svg { display: block; width: 100%; height: auto; overflow: visible; }
-.hualy-radar-grid { fill: none; stroke: var(--chart-grid); stroke-width: 1; }
-.hualy-radar-axis { stroke: var(--chart-grid); stroke-width: .8; }
-.hualy-radar-axis[data-missing] { stroke-dasharray: 2.5 3.5; }
-.hualy-radar-shape, .hualy-radar-segment {
+.hualy-radar > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.hualy-radar-grid {
+  fill: none;
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+.hualy-radar-axis {
+  stroke: var(--chart-grid);
+  stroke-width: 0.8;
+}
+.hualy-radar-axis[data-missing] {
+  stroke-dasharray: 2.5 3.5;
+}
+.hualy-radar-shape,
+.hualy-radar-segment {
   stroke: var(--chart-accent);
   stroke-width: 2.25;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-.hualy-radar-shape { fill: var(--chart-fill); }
-.hualy-radar-target { cursor: pointer; outline: none; }
-.hualy-radar-name { font-family: inherit; font-weight: 540; font-size: .84rem; fill: var(--chart-subtle); }
+.hualy-radar-shape {
+  fill: var(--chart-fill);
+}
+.hualy-radar-target {
+  cursor: pointer;
+  outline: none;
+}
+.hualy-radar-name {
+  font-family: inherit;
+  font-weight: 540;
+  font-size: 0.84rem;
+  fill: var(--chart-subtle);
+}
 .hualy-radar-target[data-active] .hualy-radar-name,
-.hualy-radar-target:focus-visible .hualy-radar-name { fill: var(--chart-ink); text-decoration: underline; text-underline-offset: 3px; }
-.hualy-radar-missing { font-size: .64rem; }
-.hualy-radar-dot { fill: var(--chart-accent); stroke: var(--chart-surface); stroke-width: 1.2; }
-.hualy-radar-halo { fill: var(--chart-fill); stroke: var(--chart-accent); stroke-width: .8; }
+.hualy-radar-target:focus-visible .hualy-radar-name {
+  fill: var(--chart-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hualy-radar-missing {
+  font-size: 0.64rem;
+}
+.hualy-radar-dot {
+  fill: var(--chart-accent);
+  stroke: var(--chart-surface);
+  stroke-width: 1.2;
+}
+.hualy-radar-halo {
+  fill: var(--chart-fill);
+  stroke: var(--chart-accent);
+  stroke-width: 0.8;
+}
 .hualy-radar-tip {
   position: absolute;
   z-index: 1;
@@ -82,24 +150,42 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
-  gap: .25rem .5rem;
+  gap: 0.25rem 0.5rem;
   width: max-content;
   max-width: 82%;
   margin: 0;
-  padding: .42rem .72rem;
-  border-radius: .55rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: 0.55rem;
   background: var(--chart-tip-bg);
   color: var(--chart-tip-ink);
   box-shadow: 0 4px 12px rgb(12 31 19 / 14%);
-  font-size: .8rem;
+  font-size: 0.8rem;
   line-height: 1.3;
   text-align: center;
   pointer-events: none;
 }
-.hualy-radar-tip strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hualy-radar-tip strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
-@keyframes hualy-ring-draw { from { stroke-dashoffset: 100; } }
-@keyframes hualy-chart-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hualy-ring-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+}
+@keyframes hualy-chart-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .hualy-ring-progress, .hualy-ring-pin { animation: none; transition: none; }
+  .hualy-ring-progress,
+  .hualy-ring-pin {
+    animation: none;
+    transition: none;
+  }
 }

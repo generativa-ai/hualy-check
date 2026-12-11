@@ -19,7 +19,7 @@ npm test
 npm run build
 ~~~
 
-El build genera el frontend React, el servidor local y el Worker ESM de Sites. La configuración de hosting vive en .openai/hosting.json. Los pesos y tipos compartidos están en supabase/functions/_shared/types.ts. El texto del agente y la rúbrica están separados de las vistas para incorporar más idiomas.
+El build genera el frontend React, el servidor local y el Worker ESM de Sites. La configuración de hosting vive en .openai/hosting.json. Los pesos y tipos compartidos están en supabase/functions/_shared/types.ts. El catálogo inicial de idioma está en supabase/functions/_shared/locales/es.ts. Cada informe nuevo conserva el idioma y la versión de rúbrica. Los identificadores de dimensiones, preguntas y modelos de venta son independientes de sus etiquetas.
 
 ## Supabase y OpenAI
 
@@ -31,7 +31,7 @@ El build genera el frontend React, el servidor local y el Worker ESM de Sites. L
 
 ## Criterios del diagnóstico
 
-Las cuatro dimensiones de evidencia web tienen cuatro criterios cada una, definidos en scoring.ts. Cada criterio observado aporta 25 puntos a su dimensión. Los criterios se adaptan a venta asistida o compra directa. Cuando se lee una sola página sin señales para una dimensión se registra como pendiente. Las dimensiones de respuesta y seguimiento usan tramos fijos derivados de las respuestas declaradas. Las respuestas desconocidas o no interpretables mantienen el valor ausente.
+Las cuatro dimensiones de evidencia web tienen cuatro criterios cada una, definidos en scoring.ts. Cada criterio observado aporta 25 puntos a su dimensión. Los criterios se adaptan a venta asistida o compra directa. Cuando las páginas leídas no aportan señales verificables para una dimensión se registra como pendiente. Las dimensiones de respuesta y seguimiento usan tramos fijos derivados de las respuestas declaradas. Las respuestas desconocidas o no interpretables mantienen el valor ausente.
 
 El resultado es la suma de cada puntaje por su peso dividida por el peso total evaluado. Se exige un mínimo de tres dimensiones y 50% de cobertura. Con evidencia menor se muestran hallazgos y acciones sin score global. La evaluación describe la muestra visitada. La IA personaliza el contexto, las preguntas y el plan. Si falla el proveedor, la pantalla identifica el uso de la rúbrica de respaldo.
 
