@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play } from "lucide-react";
 import type { Question } from "../supabase/functions/_shared/types";
-import { ConversationAudio, listen, wavBase64 } from "./conversation";
+import {
+  ConversationAudio,
+  MicrophoneInterrupted,
+  listen,
+  wavBase64,
+} from "./conversation";
 import { Character } from "./Character";
 
 type Props = {
@@ -60,9 +65,10 @@ export default function VoiceQuestion({
     [notice, setNotice] = useState(""),
     [draft, setDraft] = useState(saved),
     [attempt, setAttempt] = useState(0);
+  const [waitingForVoice, setWaitingForVoice] = useState(false);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
-    if (state !== "paused") return;
+    if (state !== "paused" && !waitingForVoice) return;
     let active = true;
     void navigator.mediaDevices
       .enumerateDevices()
@@ -82,7 +88,7 @@ export default function VoiceQuestion({
     return () => {
       active = false;
     };
-  }, [state]);
+  }, [state, waitingForVoice]);
   const mouth = useRef<SVGGElement>(null);
   const controller = useRef<AbortController | null>(null),
     clip = useRef<ArrayBuffer | null>(null),
@@ -124,37 +130,75 @@ export default function VoiceQuestion({
     async function turn() {
       setNotice("");
       setState("loading");
-      if (!clip.current)
-        clip.current = await (await post("speak", {})).arrayBuffer();
-      signal.throwIfAborted();
-      const decoded = await session.context.decodeAudioData(
-        clip.current.slice(0),
-      );
+      setWaitingForVoice(false);
+      const questionAudio = (async () => {
+        if (!clip.current)
+          clip.current = await (await post("speak", {})).arrayBuffer();
+        return session.context.decodeAudioData(clip.current.slice(0));
+      })().catch((error) => {
+        if (signal.aborted) throw error;
+        setNotice("Puedes leer la pregunta y responder en voz alta.");
+        return undefined;
+      });
+      // Ask for the mic while fetching the question so it is ready before playback.
+      setState("permission");
+      const [decoded] = await Promise.all([
+        questionAudio,
+        session.input(signal),
+      ]);
       signal.throwIfAborted();
       if (session.context.state !== "running")
         throw Error("Pulsa Reanudar para activar el audio.");
-      setState("permission");
-      for (let tries = 0; tries < 2; tries++) {
-        const text = await listen(
-          session,
-          signal,
-          (heard, level, thinking) => {
-            setState(thinking ? "thinking" : heard ? "hearing" : "listening");
-            meter.current?.style.setProperty("--level", String(level));
-          },
-          async (frames) => {
-            const audio = await wavBase64(frames, session.context.sampleRate);
-            signal.throwIfAborted();
-            const response = await post("transcribe", {
-              audio,
-              mime: "audio/wav",
-            });
-            return (await response.json()).text || "";
-          },
-          (level) => mouth.current?.style.setProperty("--open", String(level)),
-          tries === 0 ? decoded : undefined,
-          () => setState("speaking"),
-        );
+      let prompt = decoded,
+        recovered = false;
+      while (!signal.aborted) {
+        let text;
+        try {
+          text = await listen(
+            session,
+            signal,
+            (heard, level, thinking, waiting, playing) => {
+              setState(
+                playing
+                  ? "speaking"
+                  : thinking
+                    ? "thinking"
+                    : heard
+                      ? "hearing"
+                      : "listening",
+              );
+              setWaitingForVoice(waiting);
+              if (heard) setNotice("");
+              meter.current?.style.setProperty("--level", String(level));
+            },
+            async (frames) => {
+              const audio = await wavBase64(frames, session.context.sampleRate);
+              signal.throwIfAborted();
+              const response = await post("transcribe", {
+                audio,
+                mime: "audio/wav",
+              });
+              return (await response.json()).text || "";
+            },
+            (level) =>
+              mouth.current?.style.setProperty("--open", String(level)),
+            prompt,
+            () => setState("speaking"),
+            !recovered,
+          );
+        } catch (error) {
+          if (!(error instanceof MicrophoneInterrupted) || recovered)
+            throw error;
+          signal.throwIfAborted();
+          recovered = true;
+          prompt = undefined;
+          session.release();
+          session.noiseSuppression = false;
+          setState("permission");
+          setNotice("Reconectando el micrófono automáticamente…");
+          continue;
+        }
+        prompt = undefined;
         signal.throwIfAborted();
         if (text) {
           setNotice("");
@@ -171,12 +215,10 @@ export default function VoiceQuestion({
           "Llegó sonido, pero no se reconocieron palabras. Repite tu respuesta cuando veas «Te escucho».",
         );
       }
-      throw Error(
-        "Llegó sonido sin palabras reconocibles. Comprueba el micrófono seleccionado o responde por escrito.",
-      );
     }
     void turn().catch((e) => {
       if (signal.aborted) return;
+      run.abort();
       session.release();
       setState("paused");
       setNotice(
@@ -216,12 +258,22 @@ export default function VoiceQuestion({
         <div
           className="hv-meter"
           ref={meter}
-          data-active={state === "hearing" || state === "listening"}
+          data-active={[
+            "speaking",
+            "listening",
+            "hearing",
+            "thinking",
+          ].includes(state)}
           aria-hidden="true"
         >
           <i />
         </div>
-        {notice && (
+        {waitingForVoice && state === "listening" && (
+          <p className="hv-notice">
+            Sigo aquí. Si al hablar no se mueve la barra, elige otro micrófono.
+          </p>
+        )}
+        {notice && !waitingForVoice && (
           <p className="hv-notice" role="status">
             {notice}
           </p>
@@ -253,24 +305,29 @@ export default function VoiceQuestion({
           </div>
         )}
         {error && <p role="alert">{error}</p>}
-        {state === "paused" && devices.length > 0 && (
-          <label className="hv-input">
-            Micrófono
-            <select
-              defaultValue={session.deviceId}
-              onChange={(e) => {
-                session.deviceId = e.target.value;
-              }}
-            >
-              <option value="">Predeterminado del dispositivo</option>
-              {devices.map((d, i) => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || "Micrófono " + (i + 1)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {(state === "paused" || (state === "listening" && waitingForVoice)) &&
+          devices.length > 0 && (
+            <label className="hv-input">
+              Micrófono
+              <select
+                defaultValue={session.deviceId}
+                onChange={(e) => {
+                  controller.current?.abort();
+                  session.release();
+                  session.deviceId = e.target.value;
+                  session.noiseSuppression = true;
+                  resume();
+                }}
+              >
+                <option value="">Predeterminado del dispositivo</option>
+                {devices.map((d, i) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || "Micrófono " + (i + 1)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         <div className="hv-links">
           {state === "paused" ? (
             <button className="hx-primary" onClick={resume}>

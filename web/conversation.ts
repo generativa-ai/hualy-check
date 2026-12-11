@@ -1,9 +1,11 @@
 import { endSilence } from "./turnTiming";
+import { VoiceDetection } from "./voiceDetection";
 // One audio context per interview. Start it from the user's initial gesture so
 // mobile browsers can also play subsequent questions without another tap.
 export class ConversationAudio {
   readonly context = new AudioContext();
   deviceId = "";
+  noiseSuppression = true;
   private module?: Promise<void>;
   private mic?: MediaStream;
   constructor() {
@@ -27,7 +29,7 @@ export class ConversationAudio {
           ...(this.deviceId ? { deviceId: { exact: this.deviceId } } : {}),
           channelCount: 1,
           echoCancellation: true,
-          noiseSuppression: true,
+          noiseSuppression: this.noiseSuppression,
           autoGainControl: true,
         },
       });
@@ -54,14 +56,23 @@ export class ConversationAudio {
   }
 }
 
+export class MicrophoneInterrupted extends Error {}
+
 export async function listen(
   audio: ConversationAudio,
   signal: AbortSignal,
-  activity: (speaking: boolean, level: number, thinking: boolean) => void,
+  activity: (
+    speaking: boolean,
+    level: number,
+    thinking: boolean,
+    waiting: boolean,
+    playing: boolean,
+  ) => void,
   transcribe: (frames: Float32Array[]) => Promise<string>,
   mouth: (level: number) => void,
   prompt?: AudioBuffer,
   onSpeaking?: () => void,
+  recoverSilentInput = false,
 ): Promise<string> {
   const mic = await audio.input(signal);
   signal.throwIfAborted();
@@ -80,6 +91,7 @@ export async function listen(
     const voiceWave = new Float32Array(voiceAnalyser.fftSize);
     let acknowledged = false;
     let waiting = 0;
+    const detection = new VoiceDetection();
     function stopOutput() {
       if (playback) {
         playback.onended = null;
@@ -103,7 +115,7 @@ export async function listen(
       gain.gain.exponentialRampToValueAtTime(0.025, t + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
       tone.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(voiceAnalyser);
       tone.onended = () => {
         tone.disconnect();
         gain.disconnect();
@@ -146,10 +158,8 @@ export async function listen(
         });
     }
     let length = 0,
-      speech = 0,
-      quiet = 0,
-      voiced = 0,
-      floor = 0.0008;
+      speech = false,
+      quiet = 0;
     const track = mic.getAudioTracks()[0];
     function cleanup() {
       closed = true;
@@ -169,16 +179,18 @@ export async function listen(
       cleanup();
       resolve(text);
     }
-    function fail(message: string) {
+    function fail(error: string | Error) {
       cleanup();
-      reject(new Error(message));
+      reject(typeof error === "string" ? new Error(error) : error);
     }
     function abort() {
       cleanup();
       reject(signal.reason);
     }
     function lost() {
-      fail("El micrófono se desconectó. Conéctalo y reanuda la entrevista.");
+      const message =
+        "El micrófono se desconectó. Conéctalo y reanuda la entrevista.";
+      fail(speech ? message : new MicrophoneInterrupted(message));
     }
     // A suspended device may stop delivering frames. Never submit a partial answer on timeout.
     const stalled = () =>
@@ -192,36 +204,47 @@ export async function listen(
       if (closed) return;
       clearTimeout(deadline);
       deadline = window.setTimeout(stalled, 25000);
-      if (playback) {
+      let outputLevel = 0;
+      if (playback || cue) {
         voiceAnalyser.getFloatTimeDomainData(voiceWave);
         let power = 0;
         for (const value of voiceWave) power += value * value;
-        mouth(Math.min(1, Math.sqrt(power / voiceWave.length) * 6));
+        outputLevel = Math.sqrt(power / voiceWave.length);
+        if (playback) mouth(Math.min(1, outputLevel * 6));
       }
       let energy = 0;
-      for (const sample of frame) energy += sample * sample;
-      const rms = Math.sqrt(energy / frame.length);
-      const detected =
-        rms > Math.max(playback ? 0.013 : 0.002, Math.min(0.028, floor * 3));
+      for (const value of frame) energy += value * value;
+      const level = detection.sample(
+        Math.sqrt(energy / frame.length),
+        frame.length / rate,
+        outputLevel,
+      );
+      const detected = level.active;
       if (detected && cue) {
         cue.stop();
         cue = undefined;
       }
-      if (!detected) floor = 0.94 * floor + 0.06 * rms;
-      voiced = detected ? voiced + frame.length : 0;
-      if (!speech && voiced >= rate * 0.09) {
-        speech = 1;
+      if (!speech && level.started) {
+        speech = true;
         stopOutput();
       }
-      if (!playback)
-        activity(
-          !!speech,
-          Math.min(1, rms * 16),
-          !!speech && !detected && quiet >= rate * 0.9,
-        );
-      if (!playback && !speech && (waiting += frame.length) > rate * 18) {
+      if (!playback && !speech) waiting += frame.length;
+      activity(
+        speech,
+        level.meter,
+        speech && !detected && quiet >= rate * 0.9,
+        waiting >= rate * 8 && !speech,
+        !!playback,
+      );
+      if (
+        !playback &&
+        !speech &&
+        waiting >= rate * 5 &&
+        level.silentInput &&
+        recoverSilentInput
+      ) {
         fail(
-          "No detecté voz. Comprueba el micrófono seleccionado y pulsa Reanudar.",
+          new MicrophoneInterrupted("El micrófono todavía no entrega señal."),
         );
         return;
       }
@@ -257,11 +280,11 @@ export async function listen(
       );
     source.connect(node);
     node.connect(ctx.destination);
+    voiceAnalyser.connect(ctx.destination);
     if (prompt) {
       playback = ctx.createBufferSource();
       playback.buffer = prompt;
       playback.connect(voiceAnalyser);
-      voiceAnalyser.connect(ctx.destination);
       playback.onended = () => {
         playback?.disconnect();
         playback = undefined;

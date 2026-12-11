@@ -5,11 +5,11 @@ class HualyCapture extends AudioWorkletProcessor {
     this.frame = new Float32Array(2048);
     this.used = 0;
   }
-  process(inputs) {
+  process(inputs, outputs) {
     const channel = inputs[0]?.[0];
-    if (!channel) return true;
-    for (const sample of channel) {
-      this.frame[this.used++] = sample;
+    const size = channel?.length ?? outputs[0][0].length;
+    for (let i = 0; i < size; i++) {
+      this.frame[this.used++] = channel?.[i] ?? 0;
       if (this.used === this.frame.length) {
         this.port.postMessage(this.frame, [this.frame.buffer]);
         this.frame = new Float32Array(2048);
