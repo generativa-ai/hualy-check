@@ -573,18 +573,34 @@ function App() {
   function answer(value: string) {
     if (!view) return;
     void run(async (n) => {
-      const next = { ...view.answers, [view.questions[index].id]: value };
+      const question = view.questions[index];
+      const answerText =
+        question.partialQuote &&
+        !view.answers[question.id] &&
+        !question.options.includes(value) &&
+        !["No lo sé", "No aplica"].includes(value)
+          ? (question.partialQuote + " · " + value).slice(0, 350)
+          : value;
+      const next = { ...view.answers, [question.id]: answerText };
       const result = await api("answers", { answers: next }, auth.current);
       if (serial.current !== n) return;
       setView(result.view);
-      if (index < view.questions.length - 1) {
-        setIndex(index + 1);
+      const updated: View = result.view;
+      const pending = updated.questions.findIndex(
+        (q) => !updated.answers[q.id],
+      );
+      if (pending >= 0) {
+        setIndex(pending);
         return;
       }
       setStage(3);
       setScreen("work");
       try {
-        const final = await api("report", { answers: next }, auth.current);
+        const final = await api(
+          "report",
+          { answers: updated.answers },
+          auth.current,
+        );
         if (serial.current === n) {
           setView(final.view);
           setScreen("report");

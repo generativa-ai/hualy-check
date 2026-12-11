@@ -13,7 +13,7 @@ import { fingerprint, openEnvelope, randomToken } from "../_shared/crypto.ts";
 import {
   interviewWithAI,
   enrichReport,
-  adaptNextQuestion,
+  rememberTurn,
 } from "../_shared/ai.ts";
 import { buildReport } from "../_shared/scoring.ts";
 
@@ -404,7 +404,7 @@ Deno.serve(async (req) => {
             409,
             "La entrevista cambió en otra ventana. Actualízala para continuar.",
           );
-        const questions = await adaptNextQuestion(
+        const remembered = await rememberTurn(
           current.questions,
           current.answers,
           answers,
@@ -421,8 +421,7 @@ Deno.serve(async (req) => {
               r.id,
               {
                 ...release,
-                answers,
-                questions,
+                ...remembered,
                 phase: "interview",
                 report: null,
                 share_id: null,

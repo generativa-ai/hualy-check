@@ -333,9 +333,8 @@ export function InterviewIntro({
         {canRecord ? (
           <>
             <small>
-              Al empezar, permite el micrófono. Hualy escuchará después de cada
-              pregunta y guardará tu respuesta cuando hagas una pausa. Puedes
-              pausar la entrevista cuando quieras.
+              Permite el micrófono para conversar. Puedes hablar mientras Hualy
+              pregunta o pausar cuando quieras.
             </small>
             <button className="hx-quiet" onClick={() => start(false)}>
               Prefiero responder por escrito

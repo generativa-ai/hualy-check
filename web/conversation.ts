@@ -57,6 +57,8 @@ export async function listen(
   audio: ConversationAudio,
   signal: AbortSignal,
   activity: (speaking: boolean, level: number) => void,
+  prompt?: AudioBuffer,
+  onSpeaking?: () => void,
 ): Promise<Float32Array[]> {
   const mic = await audio.input(signal);
   signal.throwIfAborted();
@@ -68,6 +70,42 @@ export async function listen(
   });
   const rate = ctx.sampleRate;
   return new Promise((resolve, reject) => {
+    let playback: AudioBufferSourceNode | undefined;
+    let cue: OscillatorNode | undefined;
+    let acknowledged = false;
+    let waiting = 0;
+    function stopOutput() {
+      if (playback) {
+        playback.onended = null;
+        playback.stop();
+        playback.disconnect();
+        playback = undefined;
+      }
+      if (cue) {
+        cue.stop();
+        cue = undefined;
+      }
+    }
+    function acknowledge() {
+      const gain = ctx.createGain(),
+        tone = ctx.createOscillator();
+      const t = ctx.currentTime;
+      tone.frequency.setValueAtTime(360, t);
+      tone.frequency.exponentialRampToValueAtTime(440, t + 0.1);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.025, t + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      tone.connect(gain);
+      gain.connect(ctx.destination);
+      tone.onended = () => {
+        tone.disconnect();
+        gain.disconnect();
+        if (cue === tone) cue = undefined;
+      };
+      cue = tone;
+      tone.start(t);
+      tone.stop(t + 0.15);
+    }
     const frames: Float32Array[] = [];
     let length = 0,
       speech = 0,
@@ -76,7 +114,7 @@ export async function listen(
       floor = 0.0008;
     const track = mic.getAudioTracks()[0];
     function cleanup() {
-      clearTimeout(initialSilence);
+      stopOutput();
       clearTimeout(deadline);
       node.onprocessorerror = null;
       node.port.onmessage = null;
@@ -102,38 +140,51 @@ export async function listen(
     function lost() {
       fail("El micrófono se desconectó. Conéctalo y reanuda la entrevista.");
     }
-    const initialSilence = window.setTimeout(() => {
-      if (!speech)
-        fail(
-          "No detecté voz. Comprueba el micrófono seleccionado y pulsa Reanudar.",
-        );
-    }, 18000);
     const deadline = window.setTimeout(() => {
       if (speech) finish();
       else
         fail(
           "No llega voz del micrófono. Comprueba la entrada seleccionada y reanuda cuando estés listo.",
         );
-    }, 45000);
+    }, 65000);
     signal.addEventListener("abort", abort, { once: true });
     track.addEventListener("ended", lost, { once: true });
     node.port.onmessage = ({ data: frame }: { data: Float32Array }) => {
       let energy = 0;
       for (const sample of frame) energy += sample * sample;
       const rms = Math.sqrt(energy / frame.length);
-      const detected = rms > Math.max(0.002, Math.min(0.028, floor * 3));
+      const detected =
+        rms > Math.max(playback ? 0.013 : 0.002, Math.min(0.028, floor * 3));
+      if (detected && cue) {
+        cue.stop();
+        cue = undefined;
+      }
       if (!detected) floor = 0.94 * floor + 0.06 * rms;
       voiced = detected ? voiced + frame.length : 0;
       if (!speech && voiced >= rate * 0.09) {
         speech = 1;
-        clearTimeout(initialSilence);
+        stopOutput();
       }
-      activity(!!speech, Math.min(1, rms * 16));
+      if (!playback) activity(!!speech, Math.min(1, rms * 16));
+      if (!playback && !speech && (waiting += frame.length) > rate * 18) {
+        fail(
+          "No detecté voz. Comprueba el micrófono seleccionado y pulsa Reanudar.",
+        );
+        return;
+      }
       frames.push(frame);
       length += frame.length;
       if (!speech && length > rate * 0.55) length -= frames.shift()!.length;
       if (!speech) return;
       quiet = detected ? 0 : quiet + frame.length;
+      if (
+        !acknowledged &&
+        quiet >= rate * 0.68 &&
+        length - quiet > rate * 2.5
+      ) {
+        acknowledged = true;
+        acknowledge();
+      }
       if (quiet >= rate * 1.65 || length >= rate * 29.5) finish();
     };
     node.onprocessorerror = () =>
@@ -142,6 +193,17 @@ export async function listen(
       );
     source.connect(node);
     node.connect(ctx.destination);
+    if (prompt) {
+      playback = ctx.createBufferSource();
+      playback.buffer = prompt;
+      playback.connect(ctx.destination);
+      playback.onended = () => {
+        playback?.disconnect();
+        playback = undefined;
+      };
+      playback.start();
+      onSpeaking?.();
+    }
   });
 }
 
@@ -191,31 +253,4 @@ export async function wavBase64(frames: Float32Array[], rate: number) {
   for (let i = 0; i < bytes.length; i += 16384)
     binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
   return btoa(binary);
-}
-
-export async function playQuestion(
-  context: AudioContext,
-  bytes: ArrayBuffer,
-  signal: AbortSignal,
-) {
-  const buffer = await context.decodeAudioData(bytes);
-  signal.throwIfAborted();
-  if (context.state !== "running")
-    throw Error("El audio está en pausa. Pulsa Reanudar para activarlo.");
-  return new Promise<void>((resolve, reject) => {
-    const player = context.createBufferSource();
-    player.buffer = buffer;
-    player.connect(context.destination);
-    const abort = () => {
-      player.stop();
-      reject(signal.reason);
-    };
-    player.onended = () => {
-      signal.removeEventListener("abort", abort);
-      player.disconnect();
-      resolve();
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    player.start();
-  });
 }

@@ -2,8 +2,6 @@ import { commercialSpanish } from "./locales/es.ts";
 import {
   answerIds,
   dimensions,
-  known,
-  fold,
   type Question,
   plain,
   type Context,
@@ -157,79 +155,120 @@ export async function interviewWithAI(
   }
   return { context: c, questions: qs };
 }
-function transitionWithoutAI(previous: string, next: Question) {
-  const original = next.baseTitle || next.title;
-  if (!previous) return original;
-  if (!known(fold(previous))) return "Podemos dejar ese dato pendiente. " + original;
-  const words = scrub(previous).replace(/[.!?]+$/, "");
-  // A short literal keeps the user's qualifiers intact when interpretation is unavailable.
-  if (words.length <= 95) return "Mencionaste «" + words + "». " + original;
-  const bridges: Partial<Record<Question["id"], string>> = {
-    volume: "Ya me contaste cómo te encuentran.",
-    response: "Pasemos de cuántas consultas llegan a cómo las atiendes.",
-    follow: "Sigamos con lo que ocurre después de esa primera respuesta.",
-    challenge: "Ya veo cómo manejas el seguimiento.",
-  };
-  const bridge = bridges[next.id];
-  return bridge ? bridge + " " + original : original;
-}
-
-export async function adaptNextQuestion(
+export async function rememberTurn(
   questions: Question[],
   previous: Answers,
-  answers: Answers,
+  submitted: Answers,
   context: Context | null,
   config: () => Promise<AiConfig>,
-): Promise<Question[]> {
-  const changed = questions.findIndex((q) => answers[q.id] !== previous[q.id]);
-  if (changed < 0 || changed === questions.length - 1) return questions;
-  const updated = questions.map((q, index) => {
-    if (index <= changed) return q;
-    return {
-      ...q,
-      baseTitle: q.baseTitle || q.title,
-      title: transitionWithoutAI(answers[questions[index - 1].id] || "", q),
-    };
-  });
-  const next = updated[changed + 1];
-  const last = answers[questions[changed].id];
-  if (!last || !known(fold(last))) return updated;
-  const history = questions.slice(0, changed + 1).map((q) => ({
-    pregunta: q.title,
-    respuesta: scrub(answers[q.id] || ""),
-  }));
+) {
+  const answers = { ...submitted };
+  const updated = questions.map((q) => ({ ...q }));
+  const changed = updated.find((q) => answers[q.id] !== previous[q.id]);
+  if (!changed) return { questions: updated, answers };
+  for (const q of updated) {
+    if (q.answeredFrom && answers[q.id] !== previous[q.id])
+      delete q.answeredFrom;
+    if (
+      q.answeredFrom &&
+      submitted[q.answeredFrom] !== previous[q.answeredFrom]
+    ) {
+      delete answers[q.id];
+      delete q.answeredFrom;
+    }
+    q.baseTitle ||= q.title;
+    q.title = q.baseTitle;
+    delete q.partialQuote;
+  }
+  const direct = updated
+    .filter((q) => answers[q.id] && !q.answeredFrom)
+    .map((q) => ({
+      id: q.id,
+      respuesta: scrub(answers[q.id]!),
+    }));
+  const pending = updated.filter((q) => !answers[q.id]);
+  if (!pending.length) return { questions: updated, answers };
   try {
+    const fact = obj({ origen: str, cita: str });
     const result = await interpret(
       await config(),
-      "hualy_conversation_turn",
-      obj({ apoyo: str, pregunta: str }),
-      "Conduce una entrevista hablada. Redacta el próximo turno como una sola pregunta natural de tú, opcionalmente precedida por una frase breve. Enlaza un detalle concreto de la última respuesta con el tema siguiente. Integra ese detalle en la pregunta cuando suene natural. No repitas literalmente toda la respuesta ni uses muletillas de aprobación. Si ya adelantó parte del dato, pregunta solo por el matiz que falta, o pide confirmar el valor concreto dentro de la pregunta de modo que pueda responder con ese valor. La nueva respuesta debe seguir siendo compatible con la finalidad, el alcance (p. ej. total mensual de todos los canales) y las opciones originales. Respeta negaciones, aproximaciones y excepciones. No evalúes ni aconsejes. En apoyo copia un fragmento literal relevante de la última respuesta. Máximo 38 palabras en pregunta.",
+      "hualy_interview_memory",
+      obj({
+        completos: obj(Object.fromEntries(answerIds.map((id) => [id, fact]))),
+        siguiente: str,
+        pregunta: str,
+        detalleParcial: str,
+      }),
+      "Escucha todo el historial de respuestas directas. Para cada tema pendiente que la persona YA respondió explícitamente, devuelve en completos el id de la respuesta de origen y la cita literal mínima, autosuficiente y exacta que contiene el dato. Para los demás usa cadenas vacías. No infieras una dificultad por el mero hecho de que algo sea manual. No confundas clientes con consultas o ventas. Para volume necesitas cantidad y periodicidad mensual compatibles con la pregunta, para response un tiempo de primera respuesta, para follow un método usado o una ausencia explícita de seguimiento. Si falta un matiz, no marques el tema completo. Con los temas aún pendientes elige el primero en orden y escribe solo UNA pregunta corta de tú para obtener lo que falta. Cuando haya un dato parcial, copia ese fragmento literal en detalleParcial y pregunta solo por el matiz que falta. Evita repetir, resumir, confirmar o citar datos ya dichos. No leas opciones. Máximo 22 palabras. Si ya tienes todo, deja siguiente, pregunta y detalleParcial vacíos.",
       {
-        historial: history,
+        historial: direct,
         modelo: context?.model,
-        negocio: context?.name,
-        proxima: next.baseTitle,
-        opciones: next.options,
+        pendientes: pending.map((q) => ({ id: q.id, objetivo: q.baseTitle })),
       },
-      260,
-      5500,
+      630,
+      7500,
     );
-    const support = plain(result.apoyo, 180),
-      title = plain(result.pregunta, 290);
+    for (const q of pending) {
+      const value = result.completos?.[q.id];
+      const quote = plain(value?.cita, 350);
+      const source = direct.find((a) => a.id === value?.origen);
+      if (
+        !quote ||
+        !source?.respuesta.toLowerCase().includes(quote.toLowerCase())
+      )
+        continue;
+      answers[q.id] = quote;
+      q.answeredFrom = source.id;
+    }
+    const next = pending.find((q) => !answers[q.id]);
+    const title = plain(result.pregunta, 220);
     if (
-      support &&
-      history[history.length - 1].respuesta
-        .toLowerCase()
-        .includes(support.toLowerCase()) &&
-      title.length >= 12 &&
+      next &&
+      next.id === result.siguiente &&
       title.endsWith("?") &&
       title.split("?").length === 2
-    )
+    ) {
       next.title = title;
+      const partial = plain(result.detalleParcial, 150);
+      if (
+        partial &&
+        direct.some((a) =>
+          a.respuesta.toLowerCase().includes(partial.toLowerCase()),
+        )
+      )
+        next.partialQuote = partial;
+    }
   } catch {
-    /* Keep the grounded transition when the model or budget is unavailable. */
+    // Even without a model, recognize unambiguous volunteered facts with their units.
+    const patterns: Partial<Record<Question["id"], RegExp>> = {
+      volume:
+        /(?:unas? |aproximadamente |entre )?\d+(?: (?:y|a) \d+)? consultas (?:comerciales )?(?:al mes|por mes|mensuales)/i,
+      response:
+        /(?:respondemos|contestamos|tardamos en responder) (?:en |unos? |menos de |más de )*\d+ (?:minutos?|horas?|días?)/i,
+      follow:
+        /(?:no (?:hacemos|damos) seguimiento|(?:hacemos|damos) seguimiento (?:manual|automático)(?: por (?:whatsapp|correo))?)/i,
+    };
+    for (const q of pending) {
+      const pattern = patterns[q.id];
+      if (!pattern) continue;
+      for (const item of direct) {
+        // Complex corrections or negations are better clarified than guessed.
+        if (
+          /(?:antes|ya no|en vez de|pero|aunque|no respondemos|no contestamos)/i.test(
+            item.respuesta,
+          )
+        )
+          continue;
+        const quote = item.respuesta.match(pattern)?.[0];
+        if (quote) {
+          answers[q.id] = quote;
+          q.answeredFrom = item.id;
+          break;
+        }
+      }
+    }
   }
-  return updated;
+  return { questions: updated, answers };
 }
 export async function enrichReport(
   r: Report,

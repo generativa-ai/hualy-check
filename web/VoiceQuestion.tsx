@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play } from "lucide-react";
 import type { Question } from "../supabase/functions/_shared/types";
-import {
-  ConversationAudio,
-  listen,
-  playQuestion,
-  wavBase64,
-} from "./conversation";
+import { ConversationAudio, listen, wavBase64 } from "./conversation";
 import character from "./assets/hualy-personaje.png";
 
 type Props = {
@@ -129,15 +124,24 @@ export default function VoiceQuestion({
       if (!clip.current)
         clip.current = await (await post("speak", {})).arrayBuffer();
       signal.throwIfAborted();
-      setState("speaking");
-      await playQuestion(session.context, clip.current.slice(0), signal);
+      const decoded = await session.context.decodeAudioData(
+        clip.current.slice(0),
+      );
       signal.throwIfAborted();
+      if (session.context.state !== "running")
+        throw Error("Pulsa Reanudar para activar el audio.");
       setState("permission");
       for (let tries = 0; tries < 2; tries++) {
-        const frames = await listen(session, signal, (heard, level) => {
-          setState(heard ? "hearing" : "listening");
-          meter.current?.style.setProperty("--level", String(level));
-        });
+        const frames = await listen(
+          session,
+          signal,
+          (heard, level) => {
+            setState(heard ? "hearing" : "listening");
+            meter.current?.style.setProperty("--level", String(level));
+          },
+          tries === 0 ? decoded : undefined,
+          () => setState("speaking"),
+        );
         signal.throwIfAborted();
         setState("transcribing");
         const audio = await wavBase64(frames, session.context.sampleRate);

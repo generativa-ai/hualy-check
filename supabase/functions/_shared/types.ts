@@ -85,6 +85,8 @@ export type Question = {
   id: AnswerId;
   title: string;
   baseTitle?: string;
+  answeredFrom?: AnswerId;
+  partialQuote?: string;
   options: string[];
 };
 export type Evidence = { origin: Origin; text: string; url?: string };

@@ -1,82 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adaptNextQuestion } from "../supabase/functions/_shared/ai";
+import { rememberTurn } from "../supabase/functions/_shared/ai";
 import {
   baseContext,
   questions,
 } from "../supabase/functions/_shared/interview";
-const context = baseContext([], null, "https://example.com");
-const original = questions(context);
+const ctx = baseContext([], null, "https://example.com");
+const qs = questions(ctx);
 const offline = async () => ({ key: "", model: "" });
-test("una respuesta libre personaliza la siguiente pregunta sin cambiar su dimensión ni sus opciones", async (t) => {
-  const line =
-    "Cuando alguien te descubre en una feria, ¿cuántas consultas recibes en un mes contando todos los canales?";
-  t.mock.method(globalThis, "fetch", async (_url, init) => {
-    const input = JSON.parse(JSON.parse(init.body).input);
-    assert.equal(input.historial.at(-1).respuesta, "Nos encuentran en ferias.");
-    return Response.json({
+test("recuerda citas literales, pregunta solo por el matiz pendiente y conserva opciones", async (t) => {
+  const answer =
+    "Nos encuentran en ferias. Recibimos 40 consultas al mes y respondemos por correo.";
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
       status: "completed",
       output: [
         {
           content: [
             {
               type: "output_text",
-              text: JSON.stringify({ apoyo: "ferias", pregunta: line }),
+              text: JSON.stringify({
+                completos: {
+                  volume: { origen: "source", cita: "40 consultas al mes" },
+                  follow: { origen: "source", cita: "seguimiento automático" },
+                },
+                siguiente: "response",
+                pregunta:
+                  "¿Cuánto suelen esperar hasta recibir ese primer correo?",
+                detalleParcial: "respondemos por correo",
+              }),
             },
           ],
         },
       ],
-    });
-  });
-  const adapted = await adaptNextQuestion(
-    original,
+    }),
+  );
+  const result = await rememberTurn(
+    qs,
     {},
-    { source: "Nos encuentran en ferias." },
-    context,
+    { source: answer },
+    ctx,
     async () => ({ key: "test", model: "test" }),
   );
-  assert.equal(adapted[1].title, line);
-  assert.deepEqual(adapted[1].options, original[1].options);
-  assert.equal(adapted[1].baseTitle, original[1].title);
-  assert.deepEqual(
-    adapted.map((q) => q.id),
-    original.map((q) => q.id),
+  assert.equal(result.answers.volume, "40 consultas al mes");
+  assert.equal(result.answers.follow, undefined);
+  assert.equal(result.questions[1].answeredFrom, "source");
+  assert.equal(result.questions[2].partialQuote, "respondemos por correo");
+  assert.equal(
+    result.questions[2].title,
+    "¿Cuánto suelen esperar hasta recibir ese primer correo?",
   );
-  const changed = await adaptNextQuestion(
-    adapted,
-    { source: "Nos encuentran en ferias." },
-    { source: "No lo sé" },
-    context,
-    offline,
-  );
-  assert.doesNotMatch(changed[1].title, /feria/);
-  assert.match(changed[1].title, /pendiente/);
-  assert.equal(changed[1].baseTitle, original[1].title);
+  assert.deepEqual(result.questions[2].options, qs[2].options);
 });
-test("al corregir una respuesta descarta las conexiones posteriores y conserva la numeración", async () => {
-  const a = await adaptNextQuestion(
-    original,
+test("una corrección retira los datos derivados del turno anterior y conserva respuestas directas", async () => {
+  const first = await rememberTurn(
+    qs,
     {},
-    { source: "Referidos" },
-    context,
+    { source: "Google, 35 consultas al mes. Respondemos en 5 minutos." },
+    ctx,
     offline,
   );
-  const b = await adaptNextQuestion(
-    a,
-    { source: "Referidos" },
-    { source: "Referidos", volume: "Entre 20 y 69" },
-    context,
+  assert.equal(first.answers.volume, "35 consultas al mes");
+  assert.match(first.answers.response!, /5 minutos/);
+  const edit = await rememberTurn(
+    first.questions,
+    first.answers,
+    { ...first.answers, source: "Instagram", response: "2 horas" },
+    ctx,
     offline,
   );
-  assert.match(b[2].title, /Entre 20 y 69/);
-  const c = await adaptNextQuestion(
-    b,
-    { source: "Referidos", volume: "Entre 20 y 69" },
-    { source: "Instagram", volume: "Entre 20 y 69" },
-    context,
-    offline,
-  );
-  assert.match(c[1].title, /Instagram/);
-  assert.doesNotMatch(c[1].title, /Referidos/);
-  assert.equal(c[2].baseTitle, original[2].title);
+  assert.equal(edit.answers.volume, undefined);
+  assert.equal(edit.answers.response, "2 horas");
+  assert.equal(edit.questions[2].answeredFrom, undefined);
 });
