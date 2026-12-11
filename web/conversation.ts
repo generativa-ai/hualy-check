@@ -1,35 +1,79 @@
 import { endSilence } from "./turnTiming";
 import { VoiceDetection } from "./voiceDetection";
+const preferredMicrophone = "hualy.preferredMicrophone";
+
+function rememberedInput() {
+  try {
+    return localStorage.getItem(preferredMicrophone) || "";
+  } catch {
+    return "";
+  }
+}
+
 // One audio context per interview. Start it from the user's initial gesture so
 // mobile browsers can also play subsequent questions without another tap.
 export class ConversationAudio {
   readonly context = new AudioContext();
-  deviceId = "";
+  deviceId = rememberedInput();
   noiseSuppression = true;
   private module?: Promise<void>;
   private mic?: MediaStream;
   constructor() {
     void this.context.resume().catch(() => {});
   }
+  async openInput(deviceId: string, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const microphone = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: this.noiseSuppression,
+        autoGainControl: true,
+      },
+    });
+    if (signal.aborted) {
+      microphone.getTracks().forEach((track) => track.stop());
+      signal.throwIfAborted();
+    }
+    return microphone;
+  }
+  adoptInput(microphone: MediaStream, deviceId: string) {
+    this.release();
+    this.mic = microphone;
+    this.deviceId = deviceId;
+  }
+  rememberInput() {
+    const deviceId =
+      this.mic?.getAudioTracks()[0]?.getSettings().deviceId || this.deviceId;
+    if (!deviceId || ["default", "communications"].includes(deviceId)) return;
+    try {
+      localStorage.setItem(preferredMicrophone, deviceId);
+    } catch {
+      /* Storage can be disabled. */
+    }
+  }
   async input(signal: AbortSignal) {
     signal.throwIfAborted();
     if (
       !this.mic?.getAudioTracks().some((track) => track.readyState === "live")
     ) {
-      const mic = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          ...(this.deviceId ? { deviceId: { exact: this.deviceId } } : {}),
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: this.noiseSuppression,
-          autoGainControl: true,
-        },
-      });
-      if (signal.aborted) {
-        mic.getTracks().forEach((t) => t.stop());
-        signal.throwIfAborted();
+      try {
+        this.mic = await this.openInput(this.deviceId, signal);
+      } catch (error) {
+        if (
+          !this.deviceId ||
+          !(error instanceof DOMException) ||
+          ![
+            "NotFoundError",
+            "OverconstrainedError",
+            "NotReadableError",
+          ].includes(error.name)
+        )
+          throw error;
+        this.deviceId = "";
+        this.mic = await this.openInput("", signal);
       }
-      this.mic = mic;
     }
     if (!this.module)
       this.module = this.context.audioWorklet
@@ -147,7 +191,7 @@ export async function listen(
   const mic = await audio.input(signal);
   signal.throwIfAborted();
   const ctx = audio.context;
-  const { node, stop } = capture(ctx, mic);
+  let input = capture(ctx, mic);
   const rate = ctx.sampleRate;
   return new Promise((resolve, reject) => {
     let playback: AudioBufferSourceNode | undefined;
@@ -157,7 +201,10 @@ export async function listen(
     const voiceWave = new Float32Array(voiceAnalyser.fftSize);
     let acknowledged = false;
     let waiting = 0;
-    const detection = new VoiceDetection();
+    let detection = new VoiceDetection();
+    let alternative:
+      { stream: MediaStream; graph: ReturnType<typeof capture> } | undefined;
+    const alternateAbort = new AbortController();
     function stopOutput() {
       if (playback) {
         playback.onended = null;
@@ -226,13 +273,14 @@ export async function listen(
     let length = 0,
       speech = false,
       quiet = 0;
-    const track = mic.getAudioTracks()[0];
+    let track = mic.getAudioTracks()[0];
     function cleanup() {
       closed = true;
       stopOutput();
       voiceAnalyser.disconnect();
       clearTimeout(deadline);
-      stop();
+      input.stop();
+      closeAlternative();
       audio.mute();
       track.removeEventListener("ended", lost);
       signal.removeEventListener("abort", abort);
@@ -262,18 +310,101 @@ export async function listen(
     let deadline = window.setTimeout(stalled, 25000);
     signal.addEventListener("abort", abort, { once: true });
     track.addEventListener("ended", lost, { once: true });
-    node.port.onmessage = ({ data: frame }: { data: Float32Array }) => {
+    function closeAlternative() {
+      alternateAbort.abort();
+      alternative?.graph.stop();
+      alternative?.stream.getTracks().forEach((t) => t.stop());
+      alternative = undefined;
+    }
+    function speakerLevel() {
+      if (!playback && !cue) return 0;
+      voiceAnalyser.getFloatTimeDomainData(voiceWave);
+      return volume(voiceWave);
+    }
+    async function watchAlternative() {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const settings = track.getSettings();
+      const defaultMic = devices.find(
+        (d) => d.kind === "audioinput" && d.deviceId === "default",
+      );
+      const currentId = settings.deviceId || audio.deviceId;
+      const group =
+        settings.groupId ||
+        (!currentId || currentId === "default"
+          ? defaultMic?.groupId
+          : undefined);
+      const choice = devices
+        .filter(
+          (d) =>
+            d.kind === "audioinput" &&
+            d.label &&
+            d.deviceId &&
+            ![currentId, "default", "communications"].includes(d.deviceId) &&
+            !(group && d.groupId === group) &&
+            !/loopback|virtual|blackhole|soundflower|aggregate|multi.output|stereo mix/i.test(
+              d.label,
+            ),
+        )
+        .sort(
+          (a, b) =>
+            Number(/internal|built.in|integrado|macbook/i.test(b.label)) -
+            Number(/internal|built.in|integrado|macbook/i.test(a.label)),
+        )[0];
+      if (!choice || closed || speech) return;
+      const stream = await audio.openInput(
+        choice.deviceId,
+        alternateAbort.signal,
+      );
+      if (closed || speech) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      try {
+        alternative = { stream, graph: capture(ctx, stream) };
+      } catch {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const candidate = alternative;
+      const candidateDetection = new VoiceDetection();
+      const leadIn: Float32Array[] = [];
+      candidate.graph.node.port.onmessage = ({
+        data,
+      }: {
+        data: Float32Array;
+      }) => {
+        leadIn.push(data);
+        if (leadIn.length * data.length > rate * 0.55) leadIn.shift();
+        const reading = candidateDetection.sample(
+          volume(data),
+          data.length / rate,
+          speakerLevel(),
+        );
+        if (closed || speech || !reading.started) return;
+        alternative = undefined;
+        track.removeEventListener("ended", lost);
+        input.stop();
+        audio.adoptInput(candidate.stream, choice.deviceId);
+        input = candidate.graph;
+        track = candidate.stream.getAudioTracks()[0];
+        track.addEventListener("ended", lost, { once: true });
+        input.node.onprocessorerror = stalled;
+        input.node.port.onmessage = onFrame;
+        frames = [];
+        length = 0;
+        detection = candidateDetection;
+        speech = true;
+        segmentVoiced = true;
+        stopOutput();
+        for (const frame of leadIn) onFrame({ data: frame });
+      };
+    }
+    function onFrame({ data: frame }: { data: Float32Array }) {
       if (closed) return;
       clearTimeout(deadline);
       deadline = window.setTimeout(stalled, 25000);
-      let outputLevel = 0;
-      if (playback || cue) {
-        voiceAnalyser.getFloatTimeDomainData(voiceWave);
-        let power = 0;
-        for (const value of voiceWave) power += value * value;
-        outputLevel = Math.sqrt(power / voiceWave.length);
-        if (playback) mouth(Math.min(1, outputLevel * 6));
-      }
+      const outputLevel = speakerLevel();
+      if (playback) mouth(Math.min(1, outputLevel * 6));
       const level = detection.sample(
         volume(frame),
         frame.length / rate,
@@ -286,6 +417,7 @@ export async function listen(
       }
       if (!speech && level.started) {
         speech = true;
+        closeAlternative();
         stopOutput();
       }
       if (!playback && !speech) waiting += frame.length;
@@ -301,7 +433,8 @@ export async function listen(
         !speech &&
         waiting >= rate * 5 &&
         level.silentInput &&
-        recoverSilentInput
+        recoverSilentInput &&
+        !alternative
       ) {
         fail(
           new MicrophoneInterrupted("El micrófono todavía no entrega señal."),
@@ -333,12 +466,21 @@ export async function listen(
         quiet / rate >= endSilence(text, longestPause)
       )
         finish();
-    };
-    node.onprocessorerror = () =>
+    }
+    input.node.port.onmessage = onFrame;
+    input.node.onprocessorerror = () =>
       fail(
         "Se interrumpió la entrada de audio. Reanuda para volver a conectar.",
       );
     voiceAnalyser.connect(ctx.destination);
+    // Compare at most one other physical input locally. Only the selected voice is uploaded.
+    if (
+      recoverSilentInput &&
+      !audio.deviceId &&
+      typeof navigator.mediaDevices.enumerateDevices === "function"
+    ) {
+      void watchAlternative().catch(() => {});
+    }
     if (prompt) {
       playback = ctx.createBufferSource();
       playback.buffer = prompt;

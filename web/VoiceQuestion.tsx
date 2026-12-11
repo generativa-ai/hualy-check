@@ -201,6 +201,7 @@ export default function VoiceQuestion({
         prompt = undefined;
         signal.throwIfAborted();
         if (text) {
+          session.rememberInput();
           setNotice("");
           setDraft(text);
           if (text.length > 350) {
