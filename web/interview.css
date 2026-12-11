@@ -1,9 +1,9 @@
 .hiv {
-  --hiv-ink: #172a22;
-  --hiv-green: #286348;
-  --hiv-muted: #526459;
-  --hiv-line: #d3ddcf;
-  --hiv-paper: #fbfcf7;
+  --hiv-ink: var(--brand-ink);
+  --hiv-accent: var(--brand-accent-text);
+  --hiv-muted: var(--brand-muted);
+  --hiv-line: var(--brand-line);
+  --hiv-paper: var(--brand-surface);
   width: min(100%, 75rem);
   margin: 0 auto;
   padding: clamp(2rem, 5.1vw, 4.55rem) clamp(1rem, 4.5vw, 4rem)
@@ -40,7 +40,7 @@
   cursor: pointer;
 }
 .hiv :is(button, a, textarea, summary):focus-visible {
-  outline: 3px solid #337747;
+  outline: 3px solid var(--brand-accent-text);
   outline-offset: 3px;
 }
 .hiv .hiv-header {
@@ -57,8 +57,8 @@
   align-items: center;
   gap: 0.43rem;
   font-size: 0.88rem;
-  font-weight: 650;
-  color: var(--hiv-green);
+  font-weight: 600;
+  color: var(--hiv-accent);
   line-height: 1.4;
 }
 .hiv .hiv-header h1 {
@@ -87,11 +87,11 @@
 .hiv .hiv-track i {
   flex: 1;
   height: 0.27rem;
-  background: #d9e1d3;
+  background: var(--brand-surface-muted);
   border-radius: 2rem;
 }
 .hiv .hiv-track i[data-active] {
-  background: #3f7952;
+  background: var(--brand-accent);
 }
 .hiv .hiv-layout {
   display: grid;
@@ -107,20 +107,13 @@
   display: flex;
   align-items: flex-start;
   gap: 0.78rem;
-  border: 1px solid #cfddc8;
+  border: 1px solid var(--brand-line);
   border-radius: 1rem;
-  background: #edf4e5;
+  background: var(--brand-tint);
   padding: 1rem clamp(0.95rem, 2vw, 1.45rem);
 }
-.hiv .hiv-avatar {
-  display: grid;
-  place-items: center;
+.hiv .hiv-consultant > img {
   flex: none;
-  color: #cef69c;
-  background: #244a32;
-  border-radius: 0.68rem;
-  width: 2.55rem;
-  height: 2.55rem;
 }
 .hiv .hiv-consultant > div,
 .hiv .hiv-consultant > details {
@@ -129,15 +122,15 @@
 }
 .hiv .hiv-consultant strong {
   font-size: 0.87rem;
-  font-weight: 670;
-  color: var(--hiv-green);
+  font-weight: 700;
+  color: var(--hiv-accent);
 }
 .hiv .hiv-consultant p {
   max-width: 70ch;
   margin: 0.16rem 0 0;
   font-size: 1rem;
   line-height: 1.54;
-  color: #2f4835;
+  color: var(--brand-muted);
 }
 .hiv .hiv-consultant summary,
 .hiv .hiv-sources summary {
@@ -187,7 +180,7 @@
   border: 1px solid var(--hiv-line);
   background: #fff;
   border-radius: 1.24rem;
-  box-shadow: 0 0.3rem 1.1rem -0.86rem #284a304d;
+  box-shadow: 0 0.3rem 1.1rem -0.86rem #0e0e1029;
   animation: hiv-question-in 0.28s ease-out;
 }
 .hiv .hiv-question-card:first-child {
@@ -195,14 +188,14 @@
 }
 .hiv .hiv-topic {
   color: var(--hiv-muted);
-  font-weight: 570;
+  font-weight: 600;
 }
 .hiv .hiv-question-card h2 {
   max-width: 27ch;
   margin: 0.46rem 0 1.15rem;
   color: var(--hiv-ink);
   font-size: clamp(1.45rem, 2.7vw, 2.4rem);
-  font-weight: 580;
+  font-weight: 600;
   letter-spacing: -0.055em;
   line-height: 1.15;
   text-wrap: balance;
@@ -245,14 +238,14 @@
   display: flex;
   align-items: center;
   gap: 0.58rem;
-  border: 1px solid #cbd6c7;
+  border: 1px solid var(--brand-control-line);
   padding: 0.56rem 0.75rem;
   border-radius: 0.6rem;
   color: var(--hiv-ink);
   font-size: 0.95rem;
-  font-weight: 545;
+  font-weight: 500;
   line-height: 1.35;
-  background: #fbfcf8;
+  background: var(--brand-surface);
   transition:
     background 0.15s ease,
     border-color 0.15s ease,
@@ -264,27 +257,27 @@
   flex: none;
   width: 1rem;
   height: 1rem;
-  border: 1.3px solid #90a18e;
+  border: 1.3px solid var(--brand-control-line);
   border-radius: 50%;
   background: #fff;
   color: #fff;
 }
 .hiv .hiv-choice:hover .hiv-choice-face {
-  border-color: #86a382;
-  background: #f2f7ed;
+  border-color: var(--brand-accent-border);
+  background: var(--brand-tint);
 }
 .hiv .hiv-choice input:focus-visible + .hiv-choice-face {
-  outline: 3px solid #337747;
+  outline: 3px solid var(--brand-accent-text);
   outline-offset: 2px;
 }
 .hiv .hiv-choice input:checked + .hiv-choice-face {
-  border-color: #56835e;
-  background: #eaf3e4;
-  box-shadow: inset 0 0 0 1px #56835e;
+  border-color: var(--brand-accent-border);
+  background: var(--brand-tint);
+  box-shadow: inset 0 0 0 1px var(--brand-accent-border);
 }
 .hiv .hiv-choice input:checked + .hiv-choice-face i {
-  background: #3d714d;
-  border-color: #3d714d;
+  background: var(--brand-accent-text);
+  border-color: var(--brand-accent-text);
 }
 .hiv .hiv-choice input:disabled + .hiv-choice-face,
 .hiv .hiv-options:disabled label {
@@ -302,9 +295,9 @@
   padding: 0.28rem 0.65rem;
   border-radius: 6rem;
   font-size: 0.85rem;
-  font-weight: 550;
+  font-weight: 500;
   background: transparent;
-  color: #4a5e50;
+  color: var(--brand-muted);
 }
 .hiv .hiv-choice-subtle .hiv-choice-face i {
   width: 0.81rem;
@@ -316,7 +309,7 @@
 }
 .hiv .hiv-custom {
   padding-top: 0.8rem;
-  border-top: 1px solid #e0e6db;
+  border-top: 1px solid var(--brand-line);
 }
 .hiv .hiv-custom > div {
   display: flex;
@@ -328,8 +321,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: #364c3d;
-  font-weight: 620;
+  color: var(--brand-muted);
+  font-weight: 600;
   font-size: 0.9rem;
 }
 .hiv .hiv-custom > div > span {
@@ -344,7 +337,7 @@
   min-height: 3.85rem;
   max-height: 12rem;
   margin-top: 0.35rem;
-  border: 1px solid #cbd6c7;
+  border: 1px solid var(--brand-control-line);
   border-radius: 0.63rem;
   background: #fff;
   padding: 0.62rem 0.76rem;
@@ -353,10 +346,10 @@
   line-height: 1.4;
 }
 .hiv .hiv-custom textarea::placeholder {
-  color: #6d7d6f;
+  color: var(--brand-muted);
 }
 .hiv .hiv-custom textarea:disabled {
-  background: #f5f7f1;
+  background: var(--brand-surface-muted);
   color: var(--hiv-muted);
 }
 .hiv .hiv-error {
@@ -379,24 +372,24 @@
   justify-content: center;
   gap: 0.45rem;
   min-height: 2.77rem;
-  border: 1px solid var(--hiv-ink);
-  border-radius: 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
   padding: 0.55rem 1.05rem;
-  background: var(--hiv-ink);
-  color: #f7faee;
+  background: var(--brand-accent);
+  color: var(--brand-ink);
   text-align: center;
   font-size: 0.95rem;
-  font-weight: 640;
+  font-weight: 700;
   line-height: 1.3;
   transition: background 0.18s ease;
 }
 .hiv .hiv-primary:hover:not(:disabled) {
-  background: #2b4a34;
+  background: var(--brand-accent-soft);
 }
 .hiv .hiv-primary:disabled {
-  background: #e2e8dc;
-  border-color: #d4dece;
-  color: #586959;
+  background: var(--brand-surface-muted);
+  border-color: var(--brand-line);
+  color: var(--brand-muted);
   cursor: not-allowed;
 }
 .hiv .hiv-spinner {
@@ -408,9 +401,10 @@
   overflow: hidden;
   padding: 1.25rem 1.27rem;
   background:
-    radial-gradient(ellipse at 100% 0%, #405b40, transparent 70%), #1b3627;
-  color: #f3f7eb;
-  border: 1px solid #28452f;
+    radial-gradient(ellipse at 95% 100%, var(--brand-glow), transparent 72%),
+    var(--brand-ink);
+  color: var(--brand-on-dark);
+  border: 1px solid var(--brand-line-dark);
   border-radius: 1rem;
 }
 .hiv .hiv-business::before {
@@ -419,20 +413,20 @@
   z-index: -1;
   inset: 0;
   background-image:
-    linear-gradient(#e8f9c90a 1px, transparent 1px),
-    linear-gradient(90deg, #e8f9c90a 1px, transparent 1px);
+    linear-gradient(#ffffff0d 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff0d 1px, transparent 1px);
   background-size: 1.2rem 1.2rem;
   mask-image: linear-gradient(125deg, transparent, #000);
   pointer-events: none;
 }
 .hiv .hiv-sidebar-label {
   font-size: 0.83rem;
-  color: #c3dfad;
+  color: var(--brand-accent-soft);
 }
 .hiv .hiv-business h2 {
   margin: 0.43rem 0 0.3rem;
   font-size: clamp(1.38rem, 2vw, 2rem);
-  font-weight: 590;
+  font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.05em;
 }
@@ -440,7 +434,7 @@
   display: flex;
   align-items: center;
   gap: 0.37rem;
-  color: #dce7d5;
+  color: var(--brand-muted-dark);
   font-size: 0.88rem;
 }
 .hiv .hiv-domain svg {
@@ -448,15 +442,15 @@
 }
 .hiv .hiv-industry {
   margin-top: 0.4rem;
-  color: #cfdec6;
+  color: var(--brand-muted-dark);
   font-size: 0.88rem;
 }
 .hiv .hiv-sources,
 .hiv .hiv-source-state {
   margin-top: 0.88rem;
   padding-top: 0.62rem;
-  border-top: 1px solid #a9c19c52;
-  color: #d9e8d1;
+  border-top: 1px solid #ffffff26;
+  color: var(--brand-muted-dark);
   font-size: 0.84rem;
 }
 .hiv .hiv-sources summary {
@@ -475,19 +469,19 @@
   margin-top: 0.26rem;
 }
 .hiv .hiv-sources a {
-  color: #d8efbf;
+  color: var(--brand-accent-soft);
   display: inline-flex;
   gap: 0.25rem;
   align-items: center;
   text-decoration: underline;
-  text-decoration-color: #8ba97f;
+  text-decoration-color: var(--brand-accent-soft);
   text-underline-offset: 2px;
 }
 .hiv .hiv-sources a svg {
   flex: none;
 }
 .hiv .hiv-business :is(a, summary):focus-visible {
-  outline-color: #b8e78d;
+  outline-color: var(--brand-accent-soft);
 }
 .hiv .hiv-history {
   min-width: 0;
@@ -500,7 +494,7 @@
 .hiv .hiv-history h2 {
   margin: 0 0.35rem 0.48rem;
   font-size: 1.02rem;
-  font-weight: 660;
+  font-weight: 700;
   letter-spacing: -0.024em;
 }
 .hiv .hiv-history ol {
@@ -527,14 +521,14 @@
   color: var(--hiv-ink);
 }
 .hiv .hiv-history button[aria-current="step"] {
-  background: #ecf2e3;
-  border-color: #d2dec9;
+  background: var(--brand-tint);
+  border-color: var(--brand-line);
 }
 .hiv .hiv-history button:hover:enabled {
-  background: #edf3e5;
+  background: var(--brand-tint);
 }
 .hiv .hiv-history button:disabled {
-  color: #617162;
+  color: var(--brand-muted);
 }
 .hiv .hiv-step-symbol {
   flex: none;
@@ -542,7 +536,7 @@
   place-items: center;
   width: 1.52rem;
   height: 1.52rem;
-  border: 1px solid #c6d1bf;
+  border: 1px solid var(--brand-line);
   border-radius: 50%;
   font-size: 0.77rem;
   font-weight: 600;
@@ -550,13 +544,13 @@
   font-variant-numeric: tabular-nums;
 }
 .hiv .hiv-history button[aria-current="step"] .hiv-step-symbol {
-  background: #345b3e;
-  border-color: #345b3e;
+  background: var(--brand-accent-text);
+  border-color: var(--brand-accent-text);
   color: #fff;
 }
 .hiv .hiv-step-symbol[data-done] {
-  background: #e2edd9;
-  color: #497347;
+  background: var(--brand-tint);
+  color: var(--brand-accent-text);
 }
 .hiv .hiv-step-label {
   min-width: 0;
@@ -579,11 +573,11 @@
 .hiv .hiv-edit-icon {
   flex: none;
   margin-left: auto;
-  color: #617161;
+  color: var(--brand-muted);
 }
 .hiv .hiv-prev {
   margin-right: auto;
-  color: var(--hiv-green);
+  color: var(--hiv-accent);
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -592,14 +586,14 @@
   min-height: 2.65rem;
   padding: 0.34rem 0.1rem;
   font-size: 0.9rem;
-  font-weight: 620;
+  font-weight: 600;
   text-underline-offset: 3px;
 }
 .hiv .hiv-prev:hover:enabled {
   text-decoration: underline;
 }
 .hiv .hiv-prev:disabled {
-  color: #68776a;
+  color: var(--brand-muted);
 }
 @keyframes hiv-question-in {
   from {
@@ -687,13 +681,9 @@
     gap: 0.54rem;
     padding: 0.78rem;
   }
-  .hiv .hiv-avatar {
+  .hiv .hiv-consultant > img {
     width: 2.05rem;
     height: 2.05rem;
-    border-radius: 0.54rem;
-  }
-  .hiv .hiv-avatar svg {
-    width: 1.45rem;
   }
   .hiv .hiv-consultant summary {
     min-height: 2rem;

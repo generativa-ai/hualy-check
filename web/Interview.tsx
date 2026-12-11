@@ -18,7 +18,7 @@ import type {
   Question,
   View,
 } from "../supabase/functions/_shared/types";
-import { SignalMark } from "./charts";
+import { BrandIcon } from "./Brand";
 import "./interview.css";
 
 type Props = {
@@ -375,9 +375,7 @@ export default function Interview({
         <div className="hiv-main" ref={region}>
           {observation && (
             <div className="hiv-consultant">
-              <span className="hiv-avatar">
-                <SignalMark size={27} />
-              </span>
+              <BrandIcon size={40} />
               {current === 0 ? (
                 <div>
                   <strong>Consultor de Hualy</strong>

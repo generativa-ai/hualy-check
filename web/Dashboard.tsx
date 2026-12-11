@@ -42,7 +42,8 @@ import {
   type Report,
   type View,
 } from "../supabase/functions/_shared/types";
-import { Radar, ScoreRing, SignalMark } from "./charts";
+import { BrandLogo } from "./Brand";
+import { Radar, ScoreRing } from "./charts";
 import "./dashboard.css";
 
 type DashboardProps = {
@@ -423,10 +424,7 @@ function MatchCard({
   return (
     <div className={"hdb-match" + (high ? " hdb-match-high" : "")}>
       <div className="hdb-match-top">
-        <span className="hdb-match-wordmark">
-          <SignalMark size={28} />
-          <strong>Hualy Match</strong>
-        </span>
+        <BrandLogo product="Match" />
         <span className="hdb-match-level">{level}</span>
       </div>
       <h2>
@@ -703,8 +701,7 @@ export default function Dashboard({
       >
         <div className="hdb-score-card">
           <h2>
-            <SignalMark size={27} />
-            Hualy Score
+            <BrandLogo dark />
           </h2>
           <div className="hdb-score-content">
             <ScoreRing score={report.score} large dark />

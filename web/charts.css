@@ -1,31 +1,29 @@
 .hualy-chart {
-  --chart-ink: #173b2b;
-  --chart-subtle: #465f50;
-  --chart-accent: #286348;
-  --chart-track: #d7dfd0;
-  --chart-grid: #c7d4c6;
-  --chart-tick: #a7b7a3;
-  --chart-surface: #f8faf3;
-  --chart-fill: rgb(74 138 85 / 16%);
-  --chart-pin: #edf6dd;
-  --chart-tip-bg: #183b2a;
-  --chart-tip-ink: #f4faf0;
+  --chart-ink: var(--brand-ink);
+  --chart-subtle: var(--brand-muted);
+  --chart-accent: var(--brand-accent-text);
+  --chart-track: var(--brand-line);
+  --chart-grid: var(--brand-line);
+  --chart-tick: var(--brand-control-line);
+  --chart-surface: var(--brand-surface);
+  --chart-fill: var(--brand-focus-glow);
+  --chart-pin: var(--brand-tint);
+  --chart-tip-bg: var(--brand-ink);
+  --chart-tip-ink: var(--brand-on-dark);
   color: var(--chart-ink);
   font-family: inherit;
 }
 
 .hualy-chart[data-dark] {
-  --chart-ink: #f3f7e9;
-  --chart-subtle: #c1d1bb;
-  --chart-accent: #c4f76d;
-  --chart-track: #354b3c;
-  --chart-grid: #455c4a;
-  --chart-tick: #667c65;
-  --chart-surface: #1c3326;
-  --chart-fill: rgb(180 239 112 / 15%);
-  --chart-pin: #2d5333;
-  --chart-tip-bg: #e9f5d7;
-  --chart-tip-ink: #1b3a26;
+  --chart-ink: var(--brand-on-dark);
+  --chart-subtle: var(--brand-muted-dark);
+  --chart-accent: var(--brand-accent);
+  --chart-track: var(--brand-line-dark);
+  --chart-grid: var(--brand-line-dark);
+  --chart-tick: var(--brand-control-line);
+  --chart-surface: var(--brand-surface-dark);
+  --chart-tip-bg: var(--brand-tint);
+  --chart-tip-ink: var(--brand-ink);
 }
 
 .hualy-ring {
@@ -69,13 +67,13 @@
 .hualy-ring-value {
   fill: var(--chart-ink);
   font-size: 3.05rem;
-  font-weight: 600;
-  letter-spacing: -0.065em;
+  font-weight: 700;
+  letter-spacing: -0.035em;
 }
 .hualy-ring-unit {
   fill: var(--chart-subtle);
   font-size: 0.82rem;
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .hualy-radar {
@@ -117,7 +115,7 @@
 }
 .hualy-radar-name {
   font-family: inherit;
-  font-weight: 540;
+  font-weight: 500;
   font-size: 0.84rem;
   fill: var(--chart-subtle);
 }
@@ -158,7 +156,7 @@
   border-radius: 0.55rem;
   background: var(--chart-tip-bg);
   color: var(--chart-tip-ink);
-  box-shadow: 0 4px 12px rgb(12 31 19 / 14%);
+  box-shadow: 0 4px 12px rgb(14 14 16 / 14%);
   font-size: 0.8rem;
   line-height: 1.3;
   text-align: center;

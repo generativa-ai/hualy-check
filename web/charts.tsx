@@ -22,26 +22,6 @@ function pair({ x, y }: Point) {
   return [x.toFixed(2), y.toFixed(2)].join(",");
 }
 
-export function SignalMark({ size = 32 }: { size?: number | string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 40 40"
-      fill="none"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <g stroke="currentColor" strokeWidth="3.4" strokeLinecap="round">
-        <path d="M3.5 27.5c3.7-.6 4.8-5.1 6.8-10.1" />
-        <path d="M10.8 30.5c4.4-1.2 5.3-9.1 8.4-17.1" />
-        <path d="M18.8 29.7c4.9-2.1 5.8-12.3 9.1-21.6" />
-        <path d="M27.4 26.3c3.9-2.4 5.4-12.4 8.7-21.1" />
-      </g>
-    </svg>
-  );
-}
-
 const ringCenter = { x: 80, y: 80 };
 const ringRadius = 68;
 const ringStart = atAngle(ringCenter, ringRadius, 135);

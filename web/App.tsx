@@ -29,7 +29,8 @@ import type { Manual, View } from "../supabase/functions/_shared/types";
 import Landing from "./Landing";
 import Dashboard from "./Dashboard";
 import Interview from "./Interview";
-import { Radar, ScoreRing, SignalMark } from "./charts";
+import { BrandIcon, BrandLogo } from "./Brand";
+import { Radar, ScoreRing } from "./charts";
 import "./app.css";
 
 type Screen =
@@ -185,7 +186,7 @@ function Modal({
         >
           <X size={19} />
         </button>
-        <SignalMark size={33} />
+        <BrandIcon size={36} />
         <h2 id="dialog-title">{title}</h2>
         {children}
       </div>
@@ -685,14 +686,8 @@ function App() {
             onClick={() => home()}
             aria-label="Hualy Score, inicio"
           >
-            <span className="hs-mark">
-              <SignalMark size={32} />
-            </span>
-            <span>
-              Hualy<span className="hs-brand-score">Score</span>
-            </span>
+            <BrandLogo />
           </button>
-          <span className="hs-descriptor">AI Commercial Intelligence</span>
           <nav aria-label="Navegación principal">
             {isLanding ? (
               <>
@@ -734,7 +729,7 @@ function App() {
           <section className="hs-focus">
             <div className="hs-panel hs-work" role="status" aria-live="polite">
               <div className="hs-scan">
-                <SignalMark size={51} />
+                <BrandIcon size={48} />
               </div>
               <p className="hs-overline">
                 {view ? new URL(view.url).hostname : "Hualy Score"}
@@ -863,9 +858,7 @@ function App() {
       </main>
       <footer className="hs-footer">
         <div>
-          <span>
-            <SignalMark size={23} /> Hualy Score
-          </span>
+          <BrandLogo />
           <button onClick={() => open("privacy")}>
             <ShieldCheck size={15} /> Privacidad del diagnóstico
           </button>

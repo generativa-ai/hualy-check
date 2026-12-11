@@ -1,7 +1,6 @@
 import { commercialSpanish } from "../supabase/functions/_shared/locales/es";
 import { useId, useRef, useState, type FormEvent } from "react";
 import {
-  Activity,
   Clock3,
   Globe2,
   ListChecks,
@@ -12,16 +11,17 @@ import {
   ShieldCheck,
   Sprout,
 } from "lucide-react";
+import { BrandLogo } from "./Brand";
 import { ScoreRing } from "./charts";
 import "./landing.css";
 
 const weights = [
-  { label: "Claridad", value: 15, color: "#c4f76d" },
-  { label: "Conversión", value: 20, color: "#a3d77b" },
-  { label: "Contacto", value: 15, color: "#80c59b" },
-  { label: "Confianza", value: 10, color: "#70ad9d" },
-  { label: "Respuesta", value: 20, color: "#8fae77" },
-  { label: "Seguimiento", value: 20, color: "#dbdea0" },
+  { label: "Claridad", value: 15 },
+  { label: "Conversión", value: 20 },
+  { label: "Contacto", value: 15 },
+  { label: "Confianza", value: 10 },
+  { label: "Respuesta", value: 20 },
+  { label: "Seguimiento", value: 20 },
 ];
 
 const method = [
@@ -65,16 +65,13 @@ function Preview({ onExample }: { onExample: () => void }) {
           })}
         </svg>
         <header className="hl-preview-top">
-          <span>
-            <Activity size={17} strokeWidth={1.7} aria-hidden="true" />{" "}
-            Diagnóstico comercial
-          </span>
+          <BrandLogo dark />
           <span className="hl-example-label">Ejemplo</span>
         </header>
         <div className="hl-reading">
           <div className="hl-reading-business">
             <span className="hl-business-glyph">
-              <Sprout size={21} strokeWidth={1.55} aria-hidden="true" />
+              <Sprout size={21} aria-hidden="true" />
             </span>
             <span className="hl-fiction">Empresa ficticia</span>
             <h2 id={title}>Estudio Nopal</h2>
@@ -82,25 +79,21 @@ function Preview({ onExample }: { onExample: () => void }) {
           </div>
           <div className="hl-reading-score">
             <ScoreRing score={72} dark large />
-            <span>Hualy Score</span>
           </div>
         </div>
       </div>
       <div className="hl-preview-details">
         <h3>Peso por dimensión</h3>
         <div className="hl-weight-bar" aria-hidden="true">
-          {weights.map(({ label, value, color }) => (
-            <i
-              key={label}
-              style={{ flexGrow: value, backgroundColor: color }}
-            />
+          {weights.map(({ label, value }) => (
+            <i key={label} style={{ flexGrow: value }} />
           ))}
         </div>
         <dl className="hl-weight-key">
-          {weights.map(({ label, value, color }) => (
+          {weights.map(({ label, value }) => (
             <div key={label}>
               <dt>
-                <i style={{ backgroundColor: color }} />
+                <i aria-hidden="true" />
                 {label}
               </dt>
               <dd>{value}%</dd>
@@ -162,76 +155,78 @@ export default function Landing({
 
   return (
     <div className="hly-landing">
-      <section className="hl-hero hl-wrap" aria-labelledby="hl-title">
-        <div className="hl-intro">
-          <h1 id="hl-title">
-            {commercialSpanish.landing.statement}{" "}
-            <span>{commercialSpanish.landing.question}</span>
-          </h1>
-          <p className="hl-lead">{commercialSpanish.landing.description}</p>
-          <form
-            className="hl-form"
-            onSubmit={submit}
-            noValidate
-            aria-busy={busy}
-          >
-            <label htmlFor={fieldId}>
-              {commercialSpanish.landing.urlLabel}
-            </label>
-            <div className="hl-controls">
-              <div className="hl-field">
-                <Globe2 size={19} strokeWidth={1.65} aria-hidden="true" />
-                <input
-                  id={fieldId}
-                  ref={field}
-                  name="url"
-                  type="text"
-                  inputMode="url"
-                  autoComplete="url"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  required
-                  maxLength={2048}
-                  placeholder="tuempresa.com"
-                  value={value}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setValue(event.currentTarget.value);
-                    setInputError("");
-                  }}
-                  aria-invalid={message ? true : undefined}
-                  aria-describedby={message ? `${fieldId}-error` : undefined}
-                />
+      <div className="hl-hero-band">
+        <section className="hl-hero hl-wrap" aria-labelledby="hl-title">
+          <div className="hl-intro">
+            <h1 id="hl-title">
+              {commercialSpanish.landing.statement}{" "}
+              <span>{commercialSpanish.landing.question}</span>
+            </h1>
+            <p className="hl-lead">{commercialSpanish.landing.description}</p>
+            <form
+              className="hl-form"
+              onSubmit={submit}
+              noValidate
+              aria-busy={busy}
+            >
+              <label htmlFor={fieldId}>
+                {commercialSpanish.landing.urlLabel}
+              </label>
+              <div className="hl-controls">
+                <div className="hl-field">
+                  <Globe2 size={19} strokeWidth={1.65} aria-hidden="true" />
+                  <input
+                    id={fieldId}
+                    ref={field}
+                    name="url"
+                    type="text"
+                    inputMode="url"
+                    autoComplete="url"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    required
+                    maxLength={2048}
+                    placeholder="tuempresa.com"
+                    value={value}
+                    disabled={busy}
+                    onChange={(event) => {
+                      setValue(event.currentTarget.value);
+                      setInputError("");
+                    }}
+                    aria-invalid={message ? true : undefined}
+                    aria-describedby={message ? `${fieldId}-error` : undefined}
+                  />
+                </div>
+                <button className="hl-start" type="submit" disabled={busy}>
+                  {busy && (
+                    <LoaderCircle size={17} strokeWidth={2} aria-hidden="true" />
+                  )}
+                  {busy
+                    ? commercialSpanish.landing.starting
+                    : commercialSpanish.landing.start}
+                </button>
               </div>
-              <button className="hl-start" type="submit" disabled={busy}>
-                {busy && (
-                  <LoaderCircle size={17} strokeWidth={2} aria-hidden="true" />
-                )}
-                {busy
-                  ? commercialSpanish.landing.starting
-                  : commercialSpanish.landing.start}
-              </button>
-            </div>
-            {message && (
-              <p id={`${fieldId}-error`} className="hl-error" role="alert">
-                {message}
-              </p>
-            )}
-            <div className="hl-facts">
-              <span>
-                <Clock3 size={15} strokeWidth={1.7} aria-hidden="true" /> Pocos
-                minutos
-              </span>
-              <span>
-                <ShieldCheck size={16} strokeWidth={1.7} aria-hidden="true" />{" "}
-                Sin registro
-              </span>
-            </div>
-          </form>
-        </div>
-        <Preview onExample={onExample} />
-      </section>
+              {message && (
+                <p id={`${fieldId}-error`} className="hl-error" role="alert">
+                  {message}
+                </p>
+              )}
+              <div className="hl-facts">
+                <span>
+                  <Clock3 size={15} strokeWidth={1.7} aria-hidden="true" /> Pocos
+                  minutos
+                </span>
+                <span>
+                  <ShieldCheck size={16} strokeWidth={1.7} aria-hidden="true" />{" "}
+                  Sin registro
+                </span>
+              </div>
+            </form>
+          </div>
+          <Preview onExample={onExample} />
+        </section>
+      </div>
       <section
         id="metodo"
         className="hl-method"

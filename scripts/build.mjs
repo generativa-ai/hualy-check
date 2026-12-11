@@ -42,7 +42,7 @@ const bundles = await build({
   format: "esm",
   jsx: "automatic",
   target: ["es2022"],
-  loader: { ".woff2": "dataurl" },
+  loader: { ".woff2": "dataurl", ".png": "dataurl" },
   plugins: [
     virtual(
       "virtual:hualy-example",
@@ -83,7 +83,7 @@ assets["/robots.txt"] = {
 assets["/index.html"] = {
   type: "text/html;charset=utf-8",
   body:
-    '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f7f0"><meta name="description" content="Evalúa el recorrido comercial de tu negocio y recibe un diagnóstico con evidencia y un plan de acción personalizado."><title>Hualy Score · AI Commercial Intelligence</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="' +
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0e0e10"><meta name="description" content="Evalúa el recorrido comercial de tu negocio y recibe un diagnóstico con evidencia y un plan de acción personalizado."><title>Hualy Score · Diagnóstico comercial</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="' +
     style +
     '"></head><body><div id="root"></div><script type="module" src="' +
     script +
