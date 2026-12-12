@@ -28,3 +28,18 @@ test("un ventilador continuo permite iniciar y terminar un turno de voz", () => 
   assert.equal(detector.sample(0.05, 0.045, 0).started, true);
   assert.equal(detector.sample(0.009, 0.045, 0).active, false);
 });
+
+test("un ruido aislado tras una pausa no abre otro fragmento, pero la voz sí", () => {
+  const detector = new VoiceDetection();
+  for (let i = 0; i < 20; i++) detector.sample(0.003, 0.045, 0);
+  detector.sample(0.04, 0.045, 0);
+  detector.sample(0.08, 0.045, 0);
+  detector.resetOnset();
+  assert.equal(detector.sample(0.04, 0.045, 0).started, false);
+  assert.equal(detector.sample(0.09, 0.045, 0).started, false);
+  for (let i = 0; i < 10; i++)
+    assert.equal(detector.sample(0.003, 0.045, 0).started, false);
+  detector.sample(0.04, 0.045, 0);
+  detector.sample(0.02, 0.045, 0);
+  assert.equal(detector.sample(0.08, 0.045, 0).started, true);
+});

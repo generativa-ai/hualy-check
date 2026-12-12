@@ -198,3 +198,25 @@ test("la consulta escrita se envía a la función de entrevista sin guardar una 
   );
   assert.match((await response.json()).reply, /Sí/);
 });
+
+test("las respuestas breves de voz conservan el contexto y evitan otra llamada al modelo", async () => {
+  let calls = 0;
+  const config = async () => {
+    calls++;
+    return offline();
+  };
+  const first = await rememberTurn(qs, {}, {source: "Por Instagram."}, ctx, config, true);
+  assert.match(first.questions[1].title, /Instagram/);
+  const second = await rememberTurn(
+    first.questions, first.answers, {...first.answers, volume: "Unas cuarenta al mes."},
+    ctx, config, true,
+  );
+  assert.match(second.questions[2].title, /esas consultas/);
+  assert.equal(calls, 0);
+  const detailed = await rememberTurn(qs, {}, {
+    source: "Instagram. Recibimos 40 consultas al mes y respondemos en 5 minutos.",
+  }, ctx, config, true);
+  assert.equal(calls, 1);
+  assert.equal(detailed.answers.volume, "40 consultas al mes");
+  assert.equal(detailed.answers.response, "respondemos en 5 minutos");
+});

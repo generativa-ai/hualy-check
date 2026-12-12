@@ -11,7 +11,7 @@ test("una petición breve de repetición no se guarda como respuesta y cierra pr
     "No te escuché.",
   ]) {
     assert.ok(requestsRepeat(phrase), phrase);
-    assert.equal(endSilence(phrase, 2), 1.5);
+    assert.ok(endSilence(phrase, 2) < 1);
   }
   assert.equal(
     requestsRepeat("No te escuché, pero vienen principalmente por Instagram."),

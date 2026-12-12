@@ -4,6 +4,7 @@ export class VoiceDetection {
   private floor = 0.00015;
   private voicedSeconds = 0;
   private silenceSeconds = 0;
+  private onsetSeconds = 0.075;
   private onsetMin = Infinity;
   private onsetMax = 0;
   private ambientTime = 0;
@@ -12,6 +13,14 @@ export class VoiceDetection {
 
   private speakerTail = 0;
   private previousFramePlayed = false;
+
+  resetOnset() {
+    // A short click can straddle two microphone frames (~93 ms at 44.1 kHz).
+    this.onsetSeconds = 0.115;
+    this.voicedSeconds = 0;
+    this.onsetMin = Infinity;
+    this.onsetMax = 0;
+  }
 
   sample(
     rms: number,
@@ -61,7 +70,7 @@ export class VoiceDetection {
     this.silenceSeconds = rms > 0.00003 ? 0 : this.silenceSeconds + seconds;
     return {
       active,
-      started: this.voicedSeconds >= (overlapping ? 0.18 : 0.075) &&
+      started: this.voicedSeconds >= (overlapping ? 0.18 : this.onsetSeconds) &&
         (overlapping || this.onsetMax > this.onsetMin * 1.3),
       silentInput: this.silenceSeconds >= 5,
       meter: Math.min(1, Math.sqrt(rms * 30)),

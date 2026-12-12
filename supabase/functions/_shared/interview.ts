@@ -185,7 +185,18 @@ export function exampleFor(question: Question) {
   }[question.id];
 }
 
-// Short transitions for the same written and spoken turn when the model is unavailable.
+// Preparable transitions contain no assumption about the actual number or duration.
+export function anticipatedPrompt(q: Question, store: boolean) {
+  if (q.partialQuote || q.answeredFrom) return q.title;
+  if (q.id === "response")
+    return store
+      ? "Cuando te hacen una de esas consultas antes de pagar, ¿cuánto tardas en responder?"
+      : "Cuando llega una de esas consultas, ¿cuánto tardas en responder?";
+  if (q.id === "follow" && !store)
+    return "Y si el cliente deja de responder, ¿cómo retomas el contacto?";
+  return q.title;
+}
+
 export function conversationalPrompt(
   q: Question,
   previous: string,
@@ -199,19 +210,14 @@ export function conversationalPrompt(
     )?.[0];
     if (channel && !/\b(?:no|antes|pero|menos)\b/.test(text))
       return (
-        "Contando " +
-        channel +
-        " y los demás canales, ¿cuántas consultas " +
-        (store ? "sobre cómo comprar " : "") +
-        "recibes en un mes normal?"
+        "Entre " + channel + " y los demás canales, ¿cuántas consultas " +
+        (store ? "de compra " : "") + "recibes al mes?"
       );
     if (/referidos|recomendacion/.test(text))
       return "Pensemos también en quienes llegan por otras vías. " + q.title;
   }
-  if (q.id === "response" && volumeBand(previous) !== null)
-    return "Cuando llega una de esas consultas, ¿cuánto sueles tardar en responder por primera vez?";
-  if (q.id === "follow" && responseBand(previous) !== null && !store)
-    return "Y si después de esa primera respuesta el cliente se queda en silencio, ¿cómo retomas el contacto?";
+  if (q.id === "response" || q.id === "follow")
+    return anticipatedPrompt(q, store);
   if (
     q.id === "challenge" &&
     /^(?:sin seguimiento|no (?:hacemos|damos) seguimiento)[.!]?$/.test(text)

@@ -609,7 +609,11 @@ function App() {
           ? question.partialQuote + " · " + value
           : value;
       const next = { ...view.answers, [question.id]: answerText };
-      const result = await api("answers", { answers: next }, auth.current);
+      const result = await api(
+        "answers",
+        { answers: next, voice: !!voice },
+        auth.current,
+      );
       if (serial.current !== n) return;
       const updated: View = result.view;
       if (updated.id !== view.id) throw Error("La sesión de entrevista cambió.");
@@ -805,6 +809,7 @@ function App() {
           <VoiceQuestion
             key={view.id + view.questions[index].id}
             session={voice}
+            nextQuestion={view.questions[index + 1]}
             lastAnswer={
               index > 0 ? view.answers[view.questions[index - 1].id] : undefined
             }

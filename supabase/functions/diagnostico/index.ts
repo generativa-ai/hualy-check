@@ -16,7 +16,7 @@ import {
   rememberTurn,
   answerInterviewInquiry,
 } from "../_shared/ai.ts";
-import { interviewProgress } from "../_shared/interview.ts";
+import { anticipatedPrompt, interviewProgress } from "../_shared/interview.ts";
 import { buildReport, currentReport, reportSpeech } from "../_shared/scoring.ts";
 
 declare const Deno: {
@@ -52,6 +52,7 @@ type Payload = {
   missed?: string[];
   manual?: Manual;
   answers?: Answers;
+  voice?: boolean;
   share?: string;
   lead?: {
     name?: string;
@@ -167,12 +168,12 @@ const unlocked = () =>
   ")";
 async function lease(r: Row) {
   const id = crypto.randomUUID();
-  await update(
+  const row = await update(
     r.id,
     { lease_id: id, lease_until: new Date(Date.now() + 85000).toISOString() },
     "&phase=eq." + r.phase + unlocked(),
   );
-  return id;
+  return { ticket: id, row };
 }
 const release = { lease_id: null, lease_until: null };
 const withLease = (id: string) => "&lease_id=eq." + id;
@@ -293,9 +294,13 @@ Deno.serve(async (req) => {
           503,
           "La voz de Hualy está temporalmente fuera de servicio.",
         );
-      await throttle("voice:" + r.id, 30, 3600);
+      // A long response may require several uploads. Preserve an independent
+      // allowance for spoken prompts, clarifications and the final summary.
+      await throttle(b.op + ":" + r.id, b.op === "transcribe" ? 36 : 18, 3600);
       await throttle("voice:all", 1800, 86400);
       let spoken = summary ? reportSpeech(r.report!) : question!.title;
+      if (b.op === "speak" && b.reply === "next" && question)
+        spoken = anticipatedPrompt(question, r.context?.model === "store");
       if (b.op === "speak" && b.reply === "presence")
         spoken = "Sí, te escucho. Cuéntame, te sigo.";
       if (b.op === "speak" && b.reply === "inquiry" && question) {
@@ -327,7 +332,7 @@ Deno.serve(async (req) => {
       const home = b.stage === "home",
         expected = home ? "new" : "home";
       if (r.phase !== expected) return response({ view: publicView(r) });
-      const ticket = await lease(r);
+      const { ticket } = await lease(r);
       return response({
         lease: ticket,
         url: r.url,
@@ -400,7 +405,7 @@ Deno.serve(async (req) => {
       if (!interview) readAnswers(directInterview(r).answers, true);
       await throttle("ai:" + r.id, 8, 3600);
       await throttle("ai:all", 350, 86400);
-      const ticket = await lease(r);
+      const { ticket } = await lease(r);
       try {
         const config = await ai();
         let patch: Partial<Row>;
@@ -446,9 +451,9 @@ Deno.serve(async (req) => {
         return stop(422, "Responde la pregunta actual antes de continuar.");
       if (answerIds.some((key) => progress.answers[key] && !answers[key]))
         return stop(409, "La entrevista cambió. Actualízala para continuar.");
-      const ticket = await lease(r);
+      // The conditional PATCH already returns the latest locked assessment.
+      const { ticket, row: current } = await lease(r);
       try {
-        const current = await own(b);
         if (
           JSON.stringify(readAnswers(current.answers)) !==
           JSON.stringify(readAnswers(r.answers))
@@ -469,6 +474,7 @@ Deno.serve(async (req) => {
             await throttle("turn:all", 1200, 86400);
             return ai();
           },
+          b.voice === true,
         );
         return response({
           view: publicView(

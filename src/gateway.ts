@@ -363,7 +363,7 @@ export async function gateway(
       op === "manual"
         ? { manual: b.manual }
         : op === "answers" || op === "report"
-          ? { answers: b.answers }
+          ? { answers: b.answers, voice: op === "answers" && b.voice === true }
           : op === "shared"
             ? { share: b.share }
             : {};

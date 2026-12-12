@@ -2,6 +2,7 @@ import { commercialSpanish } from "./locales/es.ts";
 import {
   answerIds,
   dimensions,
+  fold,
   type Question,
   plain,
   type Context,
@@ -172,12 +173,28 @@ export async function answerInterviewInquiry(
   }
 }
 
+// Short, single-topic replies already have a contextual follow-up. Keep the
+// model for longer answers, corrections and facts about later questions.
+function needsInterpretation(answer: string, pending: Question[]) {
+  if (answer.length > 140) return true;
+  const text = fold(answer);
+  const cues: Record<Question["id"], RegExp> = {
+    source: /canal|instagram|google|facebook|referido/,
+    volume: /mensual|por mes|al mes|cada mes|\d+ (?:consultas|mensajes|personas)/,
+    response: /respond|contest|tard|minut|hora|mismo dia|inmediat/,
+    follow: /seguimiento|recordatori|retom|volvemos|insist|automat|crm/,
+    challenge: /dificil|dificultad|problema|cuesta|complica|perdemos|desafio/,
+  };
+  return pending.some(q => cues[q.id].test(text));
+}
+
 export async function rememberTurn(
   questions: Question[],
   previous: Answers,
   submitted: Answers,
   context: Context | null,
   config: () => Promise<AiConfig>,
+  voice = false,
 ) {
   const answers = { ...submitted };
   const updated = questions.map((q) => ({ ...q }));
@@ -210,6 +227,8 @@ export async function rememberTurn(
   const first = pending[0];
   if (updated[position + 1] === first)
     first.title = conversationalPrompt(first, answers[changed.id] || "", context?.model === "store");
+  if (voice && !needsInterpretation(answers[changed.id]!, pending))
+    return { questions: updated, answers };
   try {
     const fact = obj({ tema: str, origen: str, cita: str });
     const result = await interpret(
@@ -230,7 +249,7 @@ export async function rememberTurn(
         pendientes: pending.map((q) => ({ id: q.id, objetivo: q.baseTitle })),
       },
       420,
-      2700,
+      voice ? 1200 : 2700,
     );
     for (const q of pending) {
       const value = result.completos.find((item: { tema: string }) => item.tema === q.id);

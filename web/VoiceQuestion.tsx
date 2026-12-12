@@ -15,6 +15,7 @@ import { isQuestionEcho, requestsRepeat } from "./repeatQuestion";
 type Props = {
   session: ConversationAudio;
   question: Question;
+  nextQuestion?: Question;
   token: string;
   saved: string;
   lastAnswer?: string;
@@ -47,7 +48,7 @@ const labels: Record<State, string> = {
   hearing: "Te estoy escuchando…",
   transcribing: "Entendiendo tu respuesta…",
   replying: "Hualy está preparando su respuesta…",
-  saving: "Estoy pensando en lo que me contaste…",
+  saving: "Guardando tu respuesta…",
   review: "Revisa tu respuesta",
   paused: "Conversación en pausa",
 };
@@ -55,6 +56,7 @@ const labels: Record<State, string> = {
 export default function VoiceQuestion({
   session,
   question,
+  nextQuestion,
   token,
   saved,
   lastAnswer,
@@ -97,7 +99,7 @@ export default function VoiceQuestion({
   }, [state, waitingForVoice]);
   const mouth = useRef<SVGGElement>(null);
   const controller = useRef<AbortController | null>(null),
-    clip = useRef<ArrayBuffer | null>(null),
+    clip = useRef<AudioBuffer | null>(null),
     meter = useRef<HTMLDivElement>(null);
   const onSubmit = useRef(submit);
   onSubmit.current = submit;
@@ -133,14 +135,33 @@ export default function VoiceQuestion({
         );
       return res;
     }
+    async function prepareNext() {
+      if (!nextQuestion || session.prepared?.id === nextQuestion.id) return;
+      const res = await post("speak", { question: nextQuestion.id, reply: "next" });
+      const title = decodeURIComponent(res.headers.get("x-hualy-reply") || "");
+      const audio = await session.context.decodeAudioData(await res.arrayBuffer());
+      if (title && !signal.aborted)
+        session.prepared = { id: nextQuestion.id, title, audio };
+    }
     async function turn() {
       setNotice("");
       setState("loading");
       setWaitingForVoice(false);
       const questionAudio = (async () => {
-        if (!clip.current)
-          clip.current = await (await post("speak", {})).arrayBuffer();
-        return session.context.decodeAudioData(clip.current.slice(0));
+        // Use only the exact prompt confirmed after saving this turn. A
+        // personalized follow-up can supersede the anticipated question.
+        const prepared = session.prepared;
+        if (prepared?.id === question.id) {
+          session.prepared = undefined;
+          if (prepared.title === question.title) clip.current = prepared.audio;
+        }
+        if (!clip.current) {
+          const res = await post("speak", {});
+          const audio = await session.context.decodeAudioData(await res.arrayBuffer());
+          signal.throwIfAborted();
+          clip.current = audio;
+        }
+        return clip.current;
       })().catch((error) => {
         if (signal.aborted) throw error;
         setNotice("Puedes leer la pregunta y responder en voz alta.");
@@ -164,6 +185,8 @@ export default function VoiceQuestion({
           .then((buffer) => session.presenceAudio = buffer)
           .catch(() => { presenceRequest = undefined; return undefined; });
       };
+      // Warm the next clip during playback, outside the critical path.
+      if (decoded) void prepareNext().catch(() => {});
       let held = "";
       let spoken = question.title;
       let prompt = decoded,
@@ -307,7 +330,7 @@ export default function VoiceQuestion({
       run.abort();
       session.mute();
     };
-  }, [attempt, session, question.id, token, index]);
+  }, [attempt, session, question.id, token, index, nextQuestion?.id]);
 
   const review = state === "review" || (state === "saving" && !!error);
   return (

@@ -19,6 +19,7 @@ export class ConversationAudio {
   deviceId = rememberedInput();
   noiseSuppression = true;
   presenceAudio?: AudioBuffer;
+  prepared?: { id: string; title: string; audio: AudioBuffer };
   private module?: Promise<void>;
   private mic?: MediaStream;
   constructor() {
@@ -98,6 +99,7 @@ export class ConversationAudio {
     this.mic = undefined;
   }
   close() {
+    this.prepared = undefined;
     this.release();
     if (this.context.state !== "closed")
       void this.context.close().catch(() => {});
@@ -202,11 +204,9 @@ export async function listen(
     // Let delayed speaker audio clear the capture graph before opening a turn.
     let listenAfter = 0;
     const reading = () => !!playback || ctx.currentTime < listenAfter;
-    let cue: OscillatorNode | undefined;
     const voiceAnalyser = ctx.createAnalyser();
     voiceAnalyser.fftSize = 512;
     const voiceWave = new Float32Array(voiceAnalyser.fftSize);
-    let acknowledged = false;
     let waiting = 0;
     let detection = new VoiceDetection();
     let alternative:
@@ -220,30 +220,6 @@ export async function listen(
         playback = undefined;
       }
       mouth(0);
-      if (cue) {
-        cue.stop();
-        cue = undefined;
-      }
-    }
-    function acknowledge() {
-      const gain = ctx.createGain(),
-        tone = ctx.createOscillator();
-      const t = ctx.currentTime;
-      tone.frequency.setValueAtTime(360, t);
-      tone.frequency.exponentialRampToValueAtTime(440, t + 0.1);
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.025, t + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      tone.connect(gain);
-      gain.connect(voiceAnalyser);
-      tone.onended = () => {
-        tone.disconnect();
-        gain.disconnect();
-        if (cue === tone) cue = undefined;
-      };
-      cue = tone;
-      tone.start(t);
-      tone.stop(t + 0.15);
     }
     let frames: Float32Array[] = [];
     let segmentVoiced = false,
@@ -253,9 +229,16 @@ export async function listen(
     let text = "";
     let aside = "";
     let uploads = Promise.resolve();
+    let finishAfter = Infinity;
+    let possibleSpeech = 0;
+    const uploadAfter = 0.48;
+    const preRoll = 0.32;
     function queueSegment() {
       if (!segmentVoiced) return;
-      const chunk = frames;
+      // Keep a short tail for final consonants, but do not upload the entire silence.
+      const trim = Math.max(0, Math.floor((quiet - rate * 0.16) / frames[0].length));
+      const chunk = trim ? frames.slice(0, -trim) : frames;
+      if (quiet) detection.resetOnset();
       frames = [];
       length = 0;
       segmentVoiced = false;
@@ -264,13 +247,14 @@ export async function listen(
         .then(async () => {
           if (closed) return;
           const piece = (await transcribe(chunk)).trim();
-          if (!piece) return;
-          if (conversationIntent(piece) || requestsRepeat(piece)) {
+          if (closed) return;
+          if (piece && (conversationIntent(piece) || requestsRepeat(piece))) {
             aside = piece;
-          } else {
+          } else if (piece) {
             aside = "";
             text = [text, piece].filter(Boolean).join(" ");
           }
+          finishAfter = endSilence(aside || text, longestPause);
         })
         .catch((error) => {
           if (!closed)
@@ -331,7 +315,7 @@ export async function listen(
       alternative = undefined;
     }
     function speakerLevel() {
-      if (!playback && !cue) return 0;
+      if (!playback) return 0;
       voiceAnalyser.getFloatTimeDomainData(voiceWave);
       return volume(voiceWave);
     }
@@ -432,11 +416,11 @@ export async function listen(
         outputLevel,
         !!playback,
       );
-      const detected = level.active;
-      if (detected && cue) {
-        cue.stop();
-        cue = undefined;
-      }
+      // After uploading a phrase, require a fresh speech onset. A click or
+      // a breath should not start another upload and extend the whole turn.
+      if (!segmentVoiced && level.active) possibleSpeech = rate * 0.14;
+      else possibleSpeech = Math.max(0, possibleSpeech - frame.length);
+      const detected = level.active && (segmentVoiced || level.started);
       if (!speech && level.started) {
         speech = true;
         closeAlternative();
@@ -446,10 +430,10 @@ export async function listen(
       activity(
         speech,
         level.meter,
-        speech && !detected && quiet >= rate * 0.9,
+        speech && !detected && quiet >= rate * uploadAfter,
         waiting >= rate * 8 && !speech,
         !!playback,
-        pending > 0 && !detected && quiet >= rate * 0.72,
+        pending > 0 && !detected && quiet >= rate * uploadAfter,
       );
       if (
         !playback &&
@@ -466,7 +450,7 @@ export async function listen(
       }
       frames.push(frame);
       length += frame.length;
-      if (!segmentVoiced && !detected && length > rate * 0.55)
+      if (!segmentVoiced && !detected && length > rate * preRoll)
         length -= frames.shift()!.length;
       if (!speech) return;
       if (detected) {
@@ -474,19 +458,13 @@ export async function listen(
         segmentVoiced = true;
       }
       quiet = detected ? 0 : quiet + frame.length;
-      if (
-        !acknowledged &&
-        quiet >= rate * 0.68 &&
-        length - quiet > rate * 2.5
-      ) {
-        acknowledged = true;
-        acknowledge();
-      }
-      if (quiet >= rate * 0.72 || length >= rate * 29.4) queueSegment();
+      if (length >= rate * 29.4 || (!pending && quiet >= rate * uploadAfter))
+        queueSegment();
       if (
         !pending &&
         !segmentVoiced &&
-        quiet / rate >= endSilence(aside || text, longestPause)
+        possibleSpeech === 0 &&
+        quiet >= rate * finishAfter
       )
         finish();
     }
