@@ -14,7 +14,9 @@ export async function readInBrowser(
     const page = new URL(source.url);
     const original = new URL(view.url);
     if (page.search || original.search) return;
-    const input = original.protocol === "https:" ? original.href : page.href;
+    const input = original.protocol === "https:" && original.hostname === page.hostname
+      ? original.href
+      : page.href;
     const result = await fetchReader(input, screenshot);
     if (!result.finalUrl || result.status !== 200) return;
     const final = new URL(result.finalUrl);

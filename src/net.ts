@@ -61,6 +61,13 @@ export function safeReadPath(u: URL) {
 export function sameBusiness(a: URL, b: URL) {
   return a.hostname.replace(/^www\./, "") === b.hostname.replace(/^www\./, "");
 }
+
+export class SiteReadError extends Error {
+  constructor(message: string, readonly retryAlternateHost = false) {
+    super(message);
+  }
+}
+
 export async function publicDns(host: string) {
   const groups = await Promise.all(
     ["A", "AAAA"].map(async (type) => {
@@ -72,21 +79,24 @@ export async function publicDns(host: string) {
         signal: AbortSignal.timeout(4500),
         redirect: "manual",
       });
-      if (!res.ok) throw Error("No se pudo verificar el dominio.");
+      if (!res.ok)
+        throw new SiteReadError("No se pudo verificar el dominio.", true);
       const data = (await res.json()) as {
         Status: number;
         Answer?: { type: number; data: string }[];
       };
       if (data.Status !== 0 && data.Status !== 3)
-        throw Error("El DNS del dominio no respondió.");
+        throw new SiteReadError("El DNS del dominio no respondió.", true);
       return (data.Answer || [])
         .filter((a) => a.type === 1 || a.type === 28)
         .map((a) => a.data);
     }),
   );
   const answers = groups.flat();
-  if (!answers.length || answers.some((a) => !publicAddress(a)))
-    throw Error("El dominio no tiene una dirección pública verificable.");
+  if (!answers.length)
+    throw new SiteReadError("No se encontró la dirección del dominio.", true);
+  if (answers.some((a) => !publicAddress(a)))
+    throw new SiteReadError("El dominio no tiene una dirección pública verificable.");
   return answers;
 }
 export type Transport = (url: URL, signal: AbortSignal) => Promise<Response>;
@@ -103,6 +113,27 @@ export const workerTransport: Transport = async (url, signal) => {
   });
 };
 export const BYTE_LIMIT = 2_500_000;
+
+function connectionError(error: unknown, signal: AbortSignal) {
+  if (error instanceof SiteReadError) return error;
+  const code = String((error as { code?: unknown } | null)?.code || "");
+  if (code === "ERR_HUALY_NONPUBLIC_HOST")
+    return new SiteReadError("El dominio no tiene una dirección pública verificable.");
+  if (
+    signal.aborted ||
+    (error instanceof Error && error.name === "TimeoutError") ||
+    ["ETIMEDOUT", "ESOCKETTIMEDOUT"].includes(code)
+  )
+    return new SiteReadError("El sitio tardó demasiado en responder.", true);
+  const certificateError =
+    /^(?:ERR_TLS_|CERT_|UNABLE_TO_VERIFY_|UNABLE_TO_GET_ISSUER_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN)/;
+  if (certificateError.test(code))
+    return new SiteReadError("No se pudo validar el certificado HTTPS del dominio.", true);
+  if (["ENOTFOUND", "EAI_AGAIN"].includes(code))
+    return new SiteReadError("No se encontró la dirección del dominio.", true);
+  return new SiteReadError("No se pudo establecer la conexión con el sitio.", true);
+}
+
 export async function readPublicPage(
   input: string,
   transport: Transport,
@@ -117,7 +148,12 @@ export async function readPublicPage(
     visited.add(u.href);
     if (!sameBusiness(scope, u) || !safeReadPath(u))
       throw Error("El enlace se sale del recorrido público de la empresa.");
-    const res = await transport(u, deadline);
+    let res: Response;
+    try {
+      res = await transport(u, deadline);
+    } catch (error) {
+      throw connectionError(error, deadline);
+    }
     if ([301, 302, 303, 307, 308].includes(res.status)) {
       const next = res.headers.get("location");
       await res.body?.cancel();
@@ -128,8 +164,19 @@ export async function readPublicPage(
       u = redirected;
       continue;
     }
+    if (!res.ok) {
+      await res.body?.cancel();
+      const { status } = res;
+      if ([525, 526].includes(status))
+        throw new SiteReadError("No se pudo establecer una conexión HTTPS válida con el sitio.", true);
+      if (status === 429)
+        throw new SiteReadError("El sitio está limitando las solicitudes. Puedes reintentar más tarde.");
+      if ([401, 403, 407, 511].includes(status))
+        throw new SiteReadError("El sitio solicita autorización para ver esta página.");
+      const retry = [404, 408, 410, 421].includes(status) || status >= 500;
+      throw new SiteReadError(`El sitio respondió con un error HTTP ${status}.`, retry);
+    }
     if (
-      !res.ok ||
       !/(text\/html|application\/xhtml\+xml)/i.test(
         res.headers.get("content-type") || "",
       ) ||
@@ -155,6 +202,9 @@ export async function readPublicPage(
         }
         parts.push(value);
       }
+    } catch (error) {
+      if (deadline.aborted) throw connectionError(error, deadline);
+      throw error;
     } finally {
       reader.releaseLock();
     }
@@ -177,4 +227,27 @@ export async function readPublicPage(
     return { html: decoder.decode(bytes), url: u.href };
   }
   throw Error("La página tiene demasiadas redirecciones.");
+}
+
+// The entry URL may have been typed without "www". Limit recovery to that
+// single hostname variant and keep the supplied path and protocol.
+export async function readEntryPage(input: string, transport: Transport) {
+  const requested = cleanUrl(input);
+  try {
+    return await readPublicPage(requested.href, transport);
+  } catch (error) {
+    if (!(error instanceof SiteReadError && error.retryAlternateHost) || requested.search)
+      throw error;
+    const alternate = new URL(requested);
+    alternate.hostname = requested.hostname.startsWith("www.")
+      ? requested.hostname.slice(4)
+      : "www." + requested.hostname;
+    if (!sameBusiness(requested, alternate)) throw error;
+
+    try {
+      return await readPublicPage(alternate.href, transport, requested.href);
+    } catch {
+      throw error;
+    }
+  }
 }

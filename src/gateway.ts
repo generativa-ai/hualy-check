@@ -2,6 +2,7 @@ import { pagePreview } from "./preview";
 import { browserEvidence, readEvidence, screenshotPreview } from "./dynamic";
 import {
   cleanUrl,
+  readEntryPage,
   readPublicPage,
   safeReadPath,
   sameBusiness,
@@ -75,7 +76,7 @@ function scrubMiss(url: string, err: unknown) {
     err instanceof Error &&
     /página|sitio|dominio|redirecci|enlace|contenido/i.test(err.message)
       ? err.message
-      : "No se pudo leer la página dentro del plazo.";
+      : "No se pudo completar la lectura de la página.";
   return path.hostname + path.pathname + " · " + reason.slice(0, 130);
 }
 export async function gateway(
@@ -214,7 +215,11 @@ export async function gateway(
       if (!source) return new Response(null, { status: 404 });
       if (op === "preview") {
         if (source.reading) {
-          const input = index === 0 && view.url.startsWith("https://") ? view.url : source.url;
+          const entered = new URL(view.url);
+          const matchesSource = entered.hostname === new URL(source.url).hostname;
+          const input = index === 0 && entered.protocol === "https:" && matchesSource
+            ? entered.href
+            : source.url;
           const screenshot = await screenshotPreview(input, source.url).catch(() => undefined);
           return screenshot || json({document:null});
         }
@@ -294,12 +299,13 @@ export async function gateway(
         missed: string[] = [];
       const fetchOne = async (link: string) => {
         try {
-          const { html, url: finalUrl } = await readPublicPage(
-            link,
-            transport,
-            claim.url,
-          );
-          return { page: await readEvidence(html, finalUrl, link, op === "home") };
+          const isEntry = op === "home";
+          const { html, url: finalUrl } = isEntry
+            ? await readEntryPage(link, transport)
+            : await readPublicPage(link, transport, claim.url);
+          const sameHost = new URL(link).hostname === new URL(finalUrl).hostname;
+          const renderUrl = sameHost ? link : finalUrl;
+          return { page: await readEvidence(html, finalUrl, renderUrl, isEntry) };
         } catch (e) {
           return { miss: scrubMiss(link, e) };
         }

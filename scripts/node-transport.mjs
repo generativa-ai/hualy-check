@@ -6,8 +6,14 @@ import { createGunzip, createBrotliDecompress, createInflate } from "node:zlib";
 export function pinnedTransport(publicAddress) {
   return async (url, signal) => {
     const addresses = await lookup(url.hostname, { all: true, verbatim: true });
-    if (!addresses.length || addresses.some((a) => !publicAddress(a.address)))
-      throw Error("El dominio no tiene una dirección pública verificable.");
+    if (!addresses.length)
+      throw Object.assign(new Error("El dominio no tiene registros de dirección."), {
+        code: "ENOTFOUND",
+      });
+    if (addresses.some((a) => !publicAddress(a.address)))
+      throw Object.assign(new Error("El dominio apunta a una dirección no pública."), {
+        code: "ERR_HUALY_NONPUBLIC_HOST",
+      });
     const selected = addresses.find((a) => a.family === 4) || addresses[0];
     // Pin the actual connection; retain the original hostname for certificate verification and Host.
     return new Promise((resolve, reject) => {

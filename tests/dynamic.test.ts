@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readEvidence, screenshotPreview } from "../src/dynamic";
-import { readPublicPage } from "../src/net";
+import { readEntryPage, readPublicPage } from "../src/net";
 const site = "https://example.com/";
 const description =
   "Ofrecemos seguros para vehículos y viviendas con atención personalizada para familias.";
@@ -90,6 +90,53 @@ test("sigue cadenas de redirección internas y detiene ciclos", async () => {
   await assert.rejects(
     readPublicPage(site, async () => Response.redirect(site)),
     /redirecciones/,
+  );
+});
+
+test("la entrada recupera la página con www si falla el certificado del dominio ingresado", async () => {
+  const attempts: string[] = [];
+  const page = await readEntryPage(site + "seguros/", async (url) => {
+    attempts.push(url.href);
+    if (url.hostname === "example.com")
+      throw Object.assign(new Error(), { code: "ERR_TLS_CERT_ALTNAME_INVALID" });
+    return new Response(shell, { headers: { "content-type": "text/html" } });
+  });
+  assert.deepEqual(attempts, [site + "seguros/", "https://www.example.com/seguros/"]);
+  assert.equal(page.url, "https://www.example.com/seguros/");
+  assert.equal(page.html, shell);
+});
+
+test("también recupera una portada sin www ante un error HTTPS del servidor", async () => {
+  const page = await readEntryPage("https://www.example.com/", async (url) =>
+    url.hostname.startsWith("www.")
+      ? new Response(null, { status: 526 })
+      : new Response(shell, { headers: { "content-type": "text/html" } }),
+  );
+  assert.equal(page.url, site);
+});
+
+test("el reintento preserva el ámbito, el diagnóstico y las restricciones de acceso", async () => {
+  for (const [input, response, reason] of [
+    [site + "?origen=correo", new Response(null, { status: 526 }), /HTTPS/],
+    [site, new Response(null, { status: 403 }), /autorización/],
+    [site, new Response(null, { status: 429 }), /limitando/],
+    [site, Response.redirect("https://otro.com/"), /recorrido público/],
+    [site, Response.redirect("http://www.example.com/"), /insegura/],
+  ] as const) {
+    const attempts: string[] = [];
+    await assert.rejects(readEntryPage(input, async (url) => {
+      attempts.push(url.href);
+      return response;
+    }), reason);
+    assert.deepEqual(attempts, [input]);
+  }
+
+  await assert.rejects(
+    readEntryPage(site, async (url) => {
+      if (url.hostname === "example.com") throw new DOMException("", "TimeoutError");
+      return new Response(null, { status: 404 });
+    }),
+    /tardó demasiado/,
   );
 });
 
