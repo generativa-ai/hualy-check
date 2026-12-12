@@ -126,7 +126,7 @@ function Conversation({
   return (
     <form className="hiv-question-card" onSubmit={submit}>
       <div className="hiv-chat-head">
-        <Character />
+        <Character state={disabled ? "thinking" : "idle"} />
         <div>
           <strong>Hualy</strong>
           <span>{disabled ? "Pensando…" : topics[question.id]}</span>

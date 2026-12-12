@@ -7,6 +7,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ArrowUpRight,
   Check,
   Copy,
   Download,
@@ -709,7 +710,13 @@ function App() {
       <header className={dark ? "hs-header hs-header-dark" : "hs-header"}>
         <div className="hs-nav">
           {isLanding ? (
-            <BrandLogo variant="white" />
+            <>
+              <BrandLogo variant="white" />
+              <nav aria-label="Navegación principal" className="hl-nav">
+                <a href="#metodo">Cómo funciona</a>
+                <a href="#ejemplo">Ver ejemplo <ArrowUpRight size={16} /></a>
+              </nav>
+            </>
           ) : (
             <>
               <button

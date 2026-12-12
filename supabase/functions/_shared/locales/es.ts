@@ -2,13 +2,13 @@ export const commercialSpanish = {
   tag: "es",
   language: "español",
   landing: {
-    question: "¿Qué tan eficiente es tu",
-    emphasis: "empresa comercialmente?",
+    question: "¿Qué tan bien",
+    emphasis: "vende tu empresa?",
     description:
-      "Coloca tu sitio web. Una entrevista de 3 minutos. Un diagnóstico honesto. Un plan claro para potenciar tus resultados comerciales.",
+      "Hualy analiza tu sitio web y conversa contigo para identificar qué funciona y qué puedes mejorar para convertir más consultas en ventas.",
     urlLabel: "Sitio web de tu empresa",
-    start: "Descubrir mi puntaje comercial",
+    start: "Obtener mi puntaje",
     starting: "Iniciando evaluación…",
-    note: "Gratis · Sin registro previo",
+    note: "Gratis · Sin registro previo · 3 minutos",
   },
 } as const;

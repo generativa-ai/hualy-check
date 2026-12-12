@@ -146,7 +146,7 @@
   font-size: clamp(2rem, 3.6vw, 3.1rem);
 }
 .hx-ready .hv-character {
-  width: 8rem;
+  width: 9rem;
 }
 .hx-frame {
   aspect-ratio: 16/9;
@@ -322,7 +322,7 @@
     max-width: 27rem;
   }
   .hx-ready .hv-character {
-    width: 4rem;
+    width: 5rem;
     margin-bottom: 0.35rem;
   }
   .hx-ready .hx-intro p {
@@ -721,4 +721,27 @@
   padding-inline: 1rem;
   text-align: center;
   font-size: 0.95rem;
+}
+
+.hv-eyes {
+  transform-origin: 268px 213px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hv-eyes {
+    animation: hv-blink 6.8s ease-in-out infinite;
+  }
+  .hv-character:is([data-state="hearing"], [data-state="listening"]) .hv-eyes {
+    filter: brightness(1.22);
+  }
+  .hv-character:is([data-state="thinking"], [data-state="loading"]) .hv-eyes {
+    animation: hv-think 1.7s ease-in-out infinite alternate;
+  }
+}
+@keyframes hv-blink {
+  0%, 38%, 41%, 90%, 93%, 100% { transform: scaleY(1); }
+  39.5%, 91.5% { transform: scaleY(.11); }
+}
+@keyframes hv-think {
+  from { transform: translate(-4px, -4px) scaleY(.84); }
+  to { transform: translate(4px, -5px) scaleY(.95); }
 }
