@@ -40,6 +40,7 @@ export type DimensionId = (typeof dimensions)[number]["id"];
 export type Model = "leads" | "store" | "mixed" | "unknown";
 export type Origin = "Observada" | "Declarada" | "Inferida";
 export type Page = {
+  reading?: "rendered" | "metadata";
   url: string;
   title: string;
   brand: string;
@@ -169,6 +170,7 @@ export type View = Pick<
 > & {
   voiceAvailable?: boolean;
   sources: {
+    reading?: Page["reading"];
     url: string;
     title: string;
     heading?: string;
@@ -229,6 +231,7 @@ export function publicView(r: Row): View {
     promo_interest,
     sources: r.pages.map((p) => ({
       url: p.url,
+      reading: p.reading,
       title: p.title,
       heading: p.heading,
       description: p.description,

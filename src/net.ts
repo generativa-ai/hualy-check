@@ -102,7 +102,7 @@ export const workerTransport: Transport = async (url, signal) => {
     },
   });
 };
-export const BYTE_LIMIT = 900_000;
+export const BYTE_LIMIT = 2_500_000;
 export async function readPublicPage(
   input: string,
   transport: Transport,
@@ -111,7 +111,10 @@ export async function readPublicPage(
   let u = cleanUrl(input);
   const scope = origin ? cleanUrl(origin) : u;
   const deadline = AbortSignal.timeout(10000);
-  for (let i = 0; i < 3; i++) {
+  const visited = new Set<string>();
+  for (let i = 0; i < 6; i++) {
+    if (visited.has(u.href)) break;
+    visited.add(u.href);
     if (!sameBusiness(scope, u) || !safeReadPath(u))
       throw Error("El enlace se sale del recorrido público de la empresa.");
     const res = await transport(u, deadline);

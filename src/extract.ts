@@ -24,6 +24,16 @@ const priority = (s: string) =>
 const phone =
   /(?:\+\d{1,3}[\s.-]*)?(?:\(?\d{2,4}\)?[\s.-])\d{3,4}[\s.-]\d{3,4}/;
 const email = /[\w.+-]+@[\w.-]+\.[a-z]{2,15}\b/i;
+export class SparsePage extends Error {
+  constructor(
+    public title: string,
+    public description: string,
+    public brand: string,
+    public hasScripts: boolean,
+  ) {
+    super("El sitio no publicó suficiente contenido legible.");
+  }
+}
 export function extractPage(html: string, address: string): Page {
   const doc = parseDocument(html),
     url = new URL(address);
@@ -34,13 +44,22 @@ export function extractPage(html: string, address: string): Page {
     all.find(
       (n) =>
         n.name === "meta" &&
-        names.includes(n.attribs.property || n.attribs.name),
+        names.includes(
+          (n.attribs.property || n.attribs.name || "").toLowerCase(),
+        ),
     )?.attribs.content;
   const theme = meta("theme-color") || "";
   let review = "";
-  const title = plain(text(all.find((n) => n.name === "title")), 180);
+  const title = plain(
+    text(all.find((n) => n.name === "title")) ||
+      meta("og:title", "twitter:title"),
+    180,
+  );
   const brand = plain(meta("og:site_name"), 100);
-  const description = plain(meta("description", "og:description"), 380);
+  const description = plain(
+    meta("description", "og:description", "twitter:description"),
+    380,
+  );
   const signals: Record<string, string> = {};
   const channels: Page["channels"] = [];
   const candidates: Page["next"] = [];
@@ -126,12 +145,20 @@ export function extractPage(html: string, address: string): Page {
     .slice(0, 38);
   const excerpt = plain(paragraphs.join(" · ") || body, 1850);
   if (
-    body.length < 120 ||
     /checking your browser|just a moment\.\.\.|attention required!|access denied|verifying you are human/i.test(
-      title + " " + heading,
+      title + " " + heading + " " + body.slice(0, 180),
     )
   )
-    throw Error("El sitio no publicó suficiente contenido legible.");
+    throw Error("El sitio solicita una verificación de acceso.");
+  if (body.length < 120)
+    throw new SparsePage(
+      title,
+      description,
+      brand,
+      all.some(
+        (n) => n.name === "script" && n.attribs.type !== "application/ld+json",
+      ),
+    );
   if (
     heading.length >= 10 &&
     !/^(inicio|home|bienvenid[oa]s?|welcome)[\s!.]*$/i.test(heading)

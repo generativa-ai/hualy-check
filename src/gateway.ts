@@ -1,5 +1,5 @@
 import { pagePreview } from "./preview";
-import { extractPage } from "./extract";
+import { readEvidence, screenshotPreview } from "./dynamic";
 import {
   cleanUrl,
   readPublicPage,
@@ -213,6 +213,11 @@ export async function gateway(
       const source = Number.isInteger(index) && index >= 0 && index < 5 && view.sources?.[index];
       if (!source) return new Response(null, { status: 404 });
       if (op === "preview") {
+        if (source.reading) {
+          const input = index === 0 && view.url.startsWith("https://") ? view.url : source.url;
+          const screenshot = await screenshotPreview(input, source.url).catch(() => undefined);
+          return screenshot || json({document:null});
+        }
         const page = await readPublicPage(source.url, transport, view.url);
         if (page.url !== source.url) return new Response(null, { status: 404 });
         const document = await pagePreview(page.html, page.url, transport);
@@ -293,7 +298,7 @@ export async function gateway(
             transport,
             claim.url,
           );
-          return { page: extractPage(html, finalUrl) };
+          return { page: await readEvidence(html, finalUrl, link) };
         } catch (e) {
           return { miss: scrubMiss(link, e) };
         }
@@ -304,6 +309,8 @@ export async function gateway(
           (claim.targets as string[]).slice(i, i + 2).map(fetchOne),
         );
         for (const result of results) {
+          if (result.page?.reading === "metadata")
+            missed.push(new URL(result.page.url).hostname + " · Lectura parcial. Solo se pudo verificar la descripción publicada por el sitio.");
           if (result.page && !pages.some((p) => p.url === result.page!.url))
             pages.push(result.page);
           if (result.miss) missed.push(result.miss);

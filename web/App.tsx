@@ -315,6 +315,7 @@ function LeadForm({
   );
 }
 function ManualForm({
+  retry,
   view,
   busy,
   error,
@@ -323,6 +324,7 @@ function ManualForm({
   view: View;
   busy: boolean;
   error: string;
+  retry: () => void;
   submit: (m: Manual) => void;
 }) {
   function send(e: FormEvent<HTMLFormElement>) {
@@ -349,6 +351,9 @@ function ManualForm({
           información declarada. Las dimensiones sin evidencia quedarán
           pendientes.
         </p>
+        <button type="button" className="hs-secondary" disabled={busy} onClick={retry}>
+          Volver a leer el sitio
+        </button>
         {view.missed.length > 0 && (
           <details>
             <summary>Ver detalle de la lectura</summary>
@@ -765,7 +770,7 @@ function App() {
           </section>
         )}
         {screen === "manual" && view && (
-          <ManualForm view={view} busy={busy} error={error} submit={manual} />
+          <ManualForm retry={() => start(view.url)} view={view} busy={busy} error={error} submit={manual} />
         )}
         {screen === "interview" && view && voice && view.questions[index] && (
           <VoiceQuestion
@@ -998,7 +1003,9 @@ function App() {
             <>
               <p>
                 Hualy lee páginas públicas de tu negocio y combina las señales
-                con las respuestas que elijas dar. OpenAI procesa la
+                con las respuestas que elijas dar. Cuando una página depende de
+                JavaScript, Jina Reader puede recibir la dirección pública sin
+                parámetros para obtener el contenido y una captura. OpenAI procesa la
                 interpretación comercial y Supabase guarda la evaluación. Si
                 eliges la entrevista por voz, ElevenLabs recibe el audio para
                 transcribirlo. Hualy guarda cada respuesta transcrita. Puedes

@@ -24,7 +24,10 @@ function scenesFor(view: View | null): Scene[] {
   const pages: Scene[] = view.sources.map((s, page) => ({
     kind: "web",
     page,
-    label: "Página consultada",
+    label:
+      s.reading === "metadata"
+        ? "Lectura parcial · descripción del sitio"
+        : "Página consultada",
     title: s.heading || s.title || address(s.url),
     href: s.url,
   }));
@@ -120,8 +123,17 @@ function usePreviews(
           referrerPolicy: "no-referrer",
         });
       const load = async (): Promise<Preview> => {
+        const toImage = async (response: Response) => {
+          const blob = await response.blob();
+          signal.throwIfAborted();
+          const url = URL.createObjectURL(blob);
+          resources.current.add(url);
+          return { image: url };
+        };
         const res = await post("preview");
         if (res.ok) {
+          if (res.headers.get("content-type")?.startsWith("image/"))
+            return toImage(res);
           const { document } = await res.json();
           if (document) return { document };
         }
@@ -131,11 +143,7 @@ function usePreviews(
             image.ok &&
             image.headers.get("content-type")?.startsWith("image/")
           ) {
-            const blob = await image.blob();
-            signal.throwIfAborted();
-            const url = URL.createObjectURL(blob);
-            resources.current.add(url);
-            return { image: url };
+            return toImage(image);
           }
         }
         return {};
@@ -353,7 +361,8 @@ export function Presence({
                 <img
                   src={preview.image}
                   className="hx-camera"
-                  alt={"Imagen publicada por " + domain}
+                  data-kind="web"
+                  alt={"Vista de " + domain}
                 />
               ) : (
                 <div className="hx-wait">
@@ -372,11 +381,17 @@ export function Presence({
               <span>
                 {!preview
                   ? "Cargando página"
-                  : preview.document || scene.kind !== "web"
+                  : source?.reading === "metadata"
                     ? scene.label
-                    : preview.image
-                      ? "Imagen publicada"
-                      : "Texto de la página"}
+                    : preview.image &&
+                        source?.reading === "rendered" &&
+                        scene.kind === "web"
+                      ? "Captura de la página"
+                      : preview.document || scene.kind !== "web"
+                        ? scene.label
+                        : preview.image
+                          ? "Imagen publicada"
+                          : "Texto de la página"}
               </span>
               <a href={scene.href} target="_blank" rel="noopener noreferrer">
                 {scene.title}
