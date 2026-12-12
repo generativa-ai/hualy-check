@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   aggregate,
+  currentReport, reportSpeech,
   buildReport,
   matchFor,
 } from "../supabase/functions/_shared/scoring";
@@ -154,4 +155,48 @@ test("leer varias páginas sin evidencia de confianza mantiene esa dimensión pe
   const r = buildReport(pages, baseContext(pages, null, lead.url), {}, null);
   assert.equal(r.dimensions.find((d) => d.id === "trust")?.score, null);
   assert.equal(r.score, null);
+});
+
+test("puntúa los plazos dictados y conserva los tramos de la entrevista", () => {
+  for (const [text, score] of [
+    ["Nuestros asesores responden en el lapso de veinticuatro horas.", 40],
+    ["veinte y cuatro horas", 40], ["24h", 40], ["un día", 40],
+    ["cuarenta y ocho horas", 20], ["más de 24 horas", 20],
+    ["media hora", 80], ["treinta y cinco minutos", 60], ["una hora y media", 60],
+    ["dos minutos", 100], ["cincuenta minutos o menos", 60],
+    ["No lo sé", null], ["Tenemos atención las veinticuatro horas", null],
+    ["Por correo electrónico", null],
+  ] as const) assert.equal(responseBand(text), score, text);
+  const options = questions(baseContext([lead], null, lead.url))[2].options;
+  assert.deepEqual(options.map(responseBand), [100,80,60,40,20]);
+});
+
+test("al reabrir un informe recalcula la cobertura y el resumen sin alterar la cita", () => {
+  const context = baseContext([lead], null, lead.url);
+  const answers = {response:"Nuestros asesores responden en el lapso de veinticuatro horas.", follow:"Seguimiento manual ocasional"};
+  const signals = Object.fromEntries(
+    ["product", "description", "audience", "value", "cta", "contact",
+     "internal", "location", "email"].map(key => [key, key])
+  );
+  const pages = [{...lead, signals}];
+  const old = buildReport(pages, context, {follow: answers.follow}, null);
+  const data = {context, pages, answers, manual:null, report:old};
+  const report = currentReport(data)!;
+  assert.equal(old.score,79);
+  assert.equal(report.score,71);
+  assert.equal(old.coverage,80);
+  assert.equal(report.coverage,100);
+  assert.equal(report.dimensions[4].score,40);
+  assert.equal(report.dimensions[4].evidence[0].text,answers.response);
+  assert.equal(report.journey[3].status,"Fricción");
+  assert.equal(report.score,aggregate(report.dimensions).score);
+  assert.equal(currentReport({...data,report}),report);
+  const speech = reportSpeech(report);
+  assert.ok(speech.includes(report.score + " sobre cien"));
+  assert.match(speech,/capacidad de respuesta/);
+  assert.match(speech,/descargar el informe/);
+  assert.ok(!speech.includes(answers.response));
+  const sparse = reportSpeech(buildReport([], context, {}, null));
+  assert.match(sparse,/faltan datos/);
+  assert.doesNotMatch(sparse,/null|undefined|sobre cien/);
 });

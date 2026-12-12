@@ -1428,3 +1428,12 @@
     min-width: 0;
   }
 }
+
+.hdb .hdb-audio {
+  margin-top: 1rem;
+  font-size: .9rem;
+  color: var(--hdb-muted);
+}
+.hdb .hdb-audio + .hdb-local-nav {
+  margin-top: 1rem;
+}

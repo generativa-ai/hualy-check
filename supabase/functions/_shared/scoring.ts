@@ -14,6 +14,7 @@ import {
   type Match,
   type Page,
   type Report,
+  type Row,
 } from "./types.ts";
 import { responseBand, followBand, volumeBand } from "./interview.ts";
 type Check = { label: string; keys: string[] };
@@ -133,14 +134,18 @@ function makeDimensions(
           text: "Dificultad principal · " + a.challenge,
         });
       }
-      if (band === null) return d;
+      if (band === null) {
+        if (isResponse)
+          d.why = "Necesitamos un plazo concreto para puntuar la primera respuesta. Puedes editar la entrevista e indicar, por ejemplo, «dos horas».";
+        return d;
+      }
       d.score = band;
       d.why =
         "La empresa declaró «" +
         plain(answer, 160) +
         "». La rúbrica lo sitúa en el tramo de " +
         band +
-        "/100.";
+        "/100 (" + band + " %).";
       if (band >= 70)
         d.strengths.push(
           isResponse
@@ -523,4 +528,53 @@ export function buildReport(
     ai: false,
     aiNotice: "",
   };
+}
+
+// Repair previously missed durations on read, including shared summaries.
+// Keep the original answers and personalized actions for unrelated areas.
+export function currentReport(row: Pick<Row, "report" | "context" | "pages" | "answers" | "manual">) {
+  const {report, context, answers, pages, manual} = row;
+  if (!report || !context ||
+      report.dimensions.find(d => d.id === "response")?.score !== null ||
+      !known(answers.response) || responseBand(answers.response) === null)
+    return report;
+  const revised = buildReport(pages, context, answers, manual);
+  if (report.ai) {
+    revised.actions = revised.actions.map((action, i) =>
+      revised.dimensions[i].id === "response" ? action :
+        report.actions.find(old => old.area === action.area) ?? action);
+    revised.ai = true;
+  }
+  return revised;
+}
+
+const firstSteps: Record<DimensionId, string> = {
+  clarity: "Explica en la primera pantalla a quién ayudas y qué problema resuelves.",
+  conversion: "Haz que sea fácil dar el siguiente paso desde tu oferta.",
+  access: "Pon un canal de contacto junto a la oferta.",
+  trust: "Añade una referencia verificable junto a la oferta.",
+  response: "Acuerda con tu equipo un plazo para contestar y quién atenderá cada turno.",
+  follow: "Al terminar cada conversación, deja registrado cuándo volverás a contactar al cliente.",
+};
+
+// Only rubric labels and scores go into the voice service, never raw answers.
+export function reportSpeech(report: Report) {
+  const ranked = report.dimensions.filter(d => d.score !== null)
+    .sort((a,b) => a.score! - b.score!);
+  const low = ranked[0], high = ranked[ranked.length - 1];
+  const lines = [report.score === null
+    ? "Aún faltan datos para calcular tu puntaje global."
+    : "Tu Hualy Score es de " + report.score + " sobre cien."];
+  if (high && high.score! >= 70)
+    lines.push("Destacas en " + high.label.toLowerCase() + ".");
+  if (low && low.score! < 70) {
+    lines.push("En " + low.label.toLowerCase() +
+      " tienes " + low.score + " puntos. Te propongo empezar por ahí.", firstSteps[low.id]);
+  } else if (report.coverage < 100) {
+    lines.push("Puedes completar la evidencia pendiente desde la entrevista.");
+  } else {
+    lines.push("Para mantener estos resultados, revisa con tu equipo qué funciona en cada etapa.");
+  }
+  lines.push("Puedes revisar cada dimensión en detalle o guardar tu diagnóstico para descargar el informe.");
+  return lines.join(" ");
 }

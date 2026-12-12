@@ -17,7 +17,7 @@ import {
   answerInterviewInquiry,
 } from "../_shared/ai.ts";
 import { interviewProgress } from "../_shared/interview.ts";
-import { buildReport } from "../_shared/scoring.ts";
+import { buildReport, currentReport, reportSpeech } from "../_shared/scoring.ts";
 
 declare const Deno: {
   env: { get: (key: string) => string | undefined };
@@ -153,7 +153,9 @@ async function own(b: Payload): Promise<Row> {
       (await fingerprint(b.token!)),
   );
   if (!rows[0]) stop(404, "No se encontró el diagnóstico privado.");
-  return rows[0];
+  const row: Row = rows[0];
+  if (row.phase === "done") row.report = currentReport(row);
+  return row;
 }
 function phase(r: Row, ...allowed: Phase[]) {
   if (!allowed.includes(r.phase))
@@ -250,10 +252,11 @@ Deno.serve(async (req) => {
       const rows = await db(
         "hualy_assessments?share_id=eq." +
           b.share +
-          "&phase=eq.done&select=url,report",
+          "&phase=eq.done&select=url,report,context,pages,answers,manual",
       );
       if (!rows[0]?.report) stop(404, "Este resumen ya no está disponible.");
-      const { url, report } = rows[0] as Row;
+      const { url } = rows[0] as Row;
+      const report = currentReport(rows[0]);
       return response({
         business: new URL(url).hostname,
         score: report!.score,
@@ -268,11 +271,14 @@ Deno.serve(async (req) => {
     const r = await own(b);
     if (b.op === "speak" || b.op === "transcribe" || b.op === "inquiry") {
       phase(r, "interview", "done");
+      const summary = b.op === "speak" && b.reply === "report";
+      if (summary && (r.phase !== "done" || !r.report))
+        return stop(409, "El informe aún no está listo.");
       const question = directInterview(r).questions.find(
         (q) => q.id === b.question,
       );
-      if (!question) return stop(422, "Pregunta desconocida.");
       if (b.op === "inquiry") {
+        if (!question) return stop(422, "Pregunta desconocida.");
         const inquiry = plain(b.inquiry, 350);
         if (!inquiry) return stop(422, "Falta la consulta.");
         await throttle("inquiry:" + r.id, 16, 3600);
@@ -280,6 +286,7 @@ Deno.serve(async (req) => {
         const reply = await answerInterviewInquiry(question, inquiry, directInterview(r).answers, r.context, ai);
         return response({ reply });
       }
+      if (!summary && !question) return stop(422, "Pregunta desconocida.");
       const key = Deno.env.get("ELEVENLABS_API_KEY");
       if (!key)
         return stop(
@@ -288,10 +295,10 @@ Deno.serve(async (req) => {
         );
       await throttle("voice:" + r.id, 30, 3600);
       await throttle("voice:all", 1800, 86400);
-      let spoken = question.title;
+      let spoken = summary ? reportSpeech(r.report!) : question!.title;
       if (b.op === "speak" && b.reply === "presence")
         spoken = "Sí, te escucho. Cuéntame, te sigo.";
-      if (b.op === "speak" && b.reply === "inquiry") {
+      if (b.op === "speak" && b.reply === "inquiry" && question) {
         const inquiry = plain(b.inquiry, 350);
         if (!inquiry) return stop(422, "Falta la consulta.");
         spoken = await answerInterviewInquiry(question, inquiry, directInterview(r).answers, r.context, ai);
@@ -304,7 +311,7 @@ Deno.serve(async (req) => {
         b.mime,
         Deno.env.get("ELEVENLABS_VOICE_ID"),
       );
-      if (b.op === "speak" && b.reply && result.ok)
+      if (b.op === "speak" && b.reply && !summary && result.ok)
         result.headers.set("x-hualy-reply", encodeURIComponent(spoken));
       return result;
     }

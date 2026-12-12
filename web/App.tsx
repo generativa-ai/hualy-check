@@ -93,7 +93,7 @@ function jump(hash: string) {
     history.pushState(null, "", location.pathname + location.search + hash);
   window.scrollTo({ top: 0, behavior: "instant" });
 }
-function downloadPlan(view: View) {
+function downloadReport(view: View) {
   if (!view.report) return;
   const r = view.report;
   const txt = [
@@ -106,6 +106,21 @@ function downloadPlan(view: View) {
     "Cobertura " + r.coverage + "%",
     r.summary,
     "",
+    "DIMENSIONES",
+    ...r.dimensions.flatMap(d => [
+      d.label + " · " + (d.score === null ? "Sin evaluar" : d.score + "/100") + " · Peso " + d.weight + "%",
+      d.why,
+      ...d.evidence.map(e => e.origin + " · " + e.text + (e.url ? " (" + e.url + ")" : "")),
+      ...d.strengths, ...d.issues, ...d.opportunities, "",
+    ]),
+    "RECORRIDO DEL CLIENTE",
+    ...r.journey.map(j => j.label + " · " + j.status + " · " + j.detail),
+    "",
+    "HUALY MATCH · " + r.match.level,
+    r.match.explanation,
+    ...r.match.reasons.map(item => item.need + " · " + item.feature),
+    "",
+    "PLAN DE ACCIÓN",
     ...r.actions.flatMap((a) => [
       a.tier.toUpperCase() + " · " + a.area,
       a.action,
@@ -122,7 +137,7 @@ function downloadPlan(view: View) {
   );
   const a = document.createElement("a");
   a.href = href;
-  a.download = "Hualy-Score-plan-de-accion.txt";
+  a.download = "Hualy-Score-informe.txt";
   a.click();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
@@ -247,7 +262,7 @@ function LeadForm({
       <p>
         {mode === "promo"
           ? terms
-          : "Recibe el enlace privado para volver a este diagnóstico y descarga tu plan de acción."}
+          : "Recibe el enlace privado para volver a este diagnóstico y descarga el informe con tu plan de acción."}
       </p>
       {mode === "promo" && (
         <p>
@@ -428,6 +443,7 @@ function App() {
       terms: "50% de descuento durante el primer mes con Hualy.",
       infoUrl: "",
     });
+  const freshReport = useRef<View | null>(null);
   const auth = useRef(""),
     serial = useRef(0),
     progressing = useRef(false);
@@ -611,6 +627,7 @@ function App() {
           auth.current,
         );
         if (serial.current === n) {
+          freshReport.current = final.view;
           setView(final.view);
           setScreen("report");
           window.scrollTo(0, 0);
@@ -831,6 +848,8 @@ function App() {
             key={screen === "example" ? "example" : view!.id}
             view={screen === "example" ? example : view!}
             example={screen === "example"}
+            audioToken={screen === "report" && view?.voiceAvailable ? auth.current : undefined}
+            autoPlay={freshReport.current === view}
             onSave={() => open(view?.saved ? "private" : "save")}
             onShare={() => {
               setShare(view?.share_id || "");
@@ -945,8 +964,8 @@ function App() {
                 url={location.origin + location.pathname + "#r=" + auth.current}
                 privateLink
               />
-              <button className="hs-primary" onClick={() => downloadPlan(view)}>
-                <Download size={16} /> Descargar plan de acción
+              <button className="hs-primary" onClick={() => downloadReport(view)}>
+                <Download size={16} /> Descargar informe
               </button>
             </>
           )}

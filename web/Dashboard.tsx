@@ -39,6 +39,7 @@ import {
   type Report,
   type View,
 } from "../supabase/functions/_shared/types";
+import ReportAudio from "./ReportAudio";
 import { BrandLogo } from "./Brand";
 import "./dashboard.css";
 
@@ -50,6 +51,8 @@ type DashboardProps = {
   onLearn: () => void;
   onEdit: () => void;
   example?: boolean;
+  audioToken?: string;
+  autoPlay?: boolean;
 };
 
 const dimensionIcons = {
@@ -578,6 +581,8 @@ export default function Dashboard({
   onLearn,
   onEdit,
   example = false,
+  audioToken,
+  autoPlay = false,
 }: DashboardProps) {
   const [section, setSection] = useState("Resumen");
   const sectionMenu = useRef<HTMLElement>(null);
@@ -680,13 +685,14 @@ export default function Dashboard({
                 onClick={onSave}
               >
                 {view.saved ? <CheckCheck size={17} /> : <Bookmark size={16} />}
-                {view.saved ? "Diagnóstico guardado" : "Guardar diagnóstico"}
+                {view.saved ? "Descargar informe" : "Guardar y descargar"}
               </button>
             </>
           )}
         </div>
       </header>
 
+      {audioToken && <ReportAudio token={audioToken} autoPlay={autoPlay} />}
       <nav
         ref={sectionMenu}
         className="hdb-local-nav"

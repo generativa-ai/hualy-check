@@ -250,22 +250,39 @@ export function interviewProgress(questions: Question[], stored: Answers) {
   return { questions: prompts, answers, pending };
 }
 
+// Normalize Spanish dictation only for matching. Preserve the original quote.
+const numerals = new Map(
+  "cero uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve"
+    .split(" ").map((word, i) => [word, i]),
+);
+for (const [i, word] of "treinta cuarenta cincuenta sesenta setenta ochenta noventa".split(" ").entries())
+  numerals.set(word, 30 + i * 10);
+for (const word of ["un", "una"]) numerals.set(word, 1);
+for (const word of ["veintiun", "veintiuna"]) numerals.set(word, 21);
+
+function spokenTimes(text: string) {
+  return text
+    .replace(/\bveinte y ([a-z]+)\b/g, (all, unit) =>
+      numerals.has("veinti" + unit) ? "veinti" + unit : all)
+    .replace(/\b[a-z]+\b/g, word => String(numerals.get(word) ?? word))
+    .replace(/\b([3-9])0 y ([1-9])\b/g, "$1$2")
+    .replace(/\b(\d+) horas? y media\b/g, "$1.5 horas")
+    .replace(/\bmedia hora\b/g, "30 minutos")
+    .replace(/\b1 cuarto de hora\b/g, "15 minutos");
+}
+
 export function responseBand(value = ""): number | null {
-  const v = fold(value);
+  const v = spokenTimes(fold(value))
+    .replace(/\b(?:las )?24 horas (?:al|del) dia\b|\blas 24 horas\b(?! siguientes)/g, "");
   if (!v || /no (?:lo se|aplica|se )/.test(v)) return null;
-  if (/menos de 5|minuto[s]? o menos|instantan|inmediat|en segundos/.test(v))
-    return 100;
-  if (/5 a 30|media hora/.test(v)) return 80;
-  if (/30 minutos a 4 horas/.test(v)) return 60;
-  if (/mismo dia|en el dia|fin del dia/.test(v)) return 40;
-  if (
-    /mas de un dia|dia siguiente|varios dias|no respond|sin respuesta/.test(v)
-  )
+  if (/instantan|inmediat|en segundos/.test(v)) return 100;
+  if (/mas de 1 dia|dia siguiente|varios dias|no respond|sin respuesta/.test(v))
     return 20;
   const time = v.match(
-    /(\d+(?:[.,]\d+)?)\s*(segundos?|min(?:utos?)?|horas?|h\b|dias?)/,
+    /\b(\d+(?:[.,]\d+)?)\s*(segundos?|min(?:utos?)?|horas?|hrs?|h|dias?)\b/,
   );
-  if (!time) return null;
+  if (!time) return /mismo dia|en el dia|fin del dia/.test(v) ? 40 : null;
+  if (/\b30 minutos a 4 horas/.test(v)) return 60;
   const mins =
     Number(time[1].replace(",", ".")) *
     (time[2][0] === "d"
@@ -275,13 +292,17 @@ export function responseBand(value = ""): number | null {
         : time[2][0] === "s"
           ? 1 / 60
           : 1);
+  const before = v.slice(0, time.index);
+  if (mins === 5 && /menos de\s*$/.test(before)) return 100;
+  const exclusive = /mas de\s*$/.test(before);
+  const within = (limit: number) => exclusive ? mins < limit : mins <= limit;
   return mins < 5
     ? 100
-    : mins <= 30
+    : within(30)
       ? 80
-      : mins <= 240
+      : within(240)
         ? 60
-        : mins <= 1440
+        : within(1440)
           ? 40
           : 20;
 }
