@@ -2,8 +2,8 @@ export const commercialSpanish = {
   tag: "es",
   language: "español",
   landing: {
-    question: "¿Qué tan bien",
-    emphasis: "vende tu empresa?",
+    question: "¿Qué tan eficiente es tu empresa",
+    emphasis: "comercialmente?",
     description:
       "Hualy analiza tu sitio web y conversa contigo para identificar qué funciona y qué puedes mejorar para convertir más consultas en ventas.",
     urlLabel: "Sitio web de tu empresa",

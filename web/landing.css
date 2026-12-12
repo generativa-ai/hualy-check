@@ -37,11 +37,12 @@
 }
 .hl-intro h1 {
   margin: 0;
-  font-size: clamp(2rem, 5.25vw, 4.55rem);
+  font-size: clamp(2rem, 5vw, 4.35rem);
   font-weight: 700;
   letter-spacing: -.024em;
   word-spacing: .035em;
   line-height: 1.03;
+  text-wrap: balance;
 }
 .hl-intro h1 span {
   display: block;
@@ -333,7 +334,7 @@
   }
   .hl-pilot { width: 87%; left: 11%; }
   .hl-shadow { bottom: 2%; }
-  .hl-intro h1 { font-size: clamp(1.75rem, 9.6vw, 3.8rem); }
+  .hl-intro h1 { font-size: clamp(1.75rem, 8.6vw, 3.6rem); }
   .hl-form, .hl-lead { margin: 1rem auto 0; }
   .hl-note { justify-content: center; }
   .hl-motion { top: .5rem; bottom: auto; width: 2.35rem; height: 2.35rem; }
