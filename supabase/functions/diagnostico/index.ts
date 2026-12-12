@@ -48,6 +48,7 @@ type Payload = {
   stage?: "home" | "more";
   lease?: string;
   pages?: Page[];
+  renderedHome?: Page;
   missed?: string[];
   manual?: Manual;
   answers?: Answers;
@@ -323,6 +324,7 @@ Deno.serve(async (req) => {
       return response({
         lease: ticket,
         url: r.url,
+        partial: !home && ["metadata","pending"].includes(r.pages[0]?.reading || "") ? r.pages[0] : undefined,
         targets: home
           ? [r.url]
           : (r.pages[0]?.next || []).slice(0, 4).map((p) => p.url),
@@ -334,17 +336,22 @@ Deno.serve(async (req) => {
       const home = r.phase === "new";
       phase(r, "new", "home");
       const supplied = (b.pages || []).slice(0, home ? 1 : 4);
-      const pages = [...r.pages, ...supplied].slice(0, 5);
+      const pending = !home && r.pages[0]?.reading === "pending";
+      const enhanced = !home && (pending || r.pages[0]?.reading === "metadata") && b.renderedHome?.reading === "browser";
+      const unavailable = pending && !enhanced;
+      const prior = enhanced ? [b.renderedHome!] : r.pages;
+      const pages = unavailable ? [] : [...prior, ...supplied].slice(0, 5);
       const next = await update(
         r.id,
         {
           ...release,
           pages,
           missed: [
-            ...r.missed,
+            ...(enhanced ? [] : r.missed),
+            ...(unavailable ? ["El sitio requiere JavaScript y no se pudo recuperar su contenido."] : []),
             ...(b.missed || []).slice(0, 4).map((v) => plain(v, 220)),
           ],
-          phase: home ? (pages.length ? "home" : "manual") : "context",
+          phase: !pages.length ? "manual" : home ? "home" : "context",
         },
         withLease(b.lease!),
       );

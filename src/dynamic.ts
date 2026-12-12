@@ -1,3 +1,8 @@
+import {
+  fetchReader,
+  limitedBytes,
+  trustedScreenshot,
+} from "../supabase/functions/_shared/reader";
 import { extractPage, SparsePage } from "./extract";
 import { cleanUrl, safeReadPath, sameBusiness } from "./net";
 import type { Page } from "../supabase/functions/_shared/types";
@@ -6,26 +11,9 @@ import type { Page } from "../supabase/functions/_shared/types";
 async function render(input: string, screenshot: boolean) {
   const url = cleanUrl(input);
   if (url.search || !safeReadPath(url) || url.protocol !== "https:") return;
-  const response = await fetch("https://r.jina.ai/" + url.href, {
-    redirect: "error",
-    signal: AbortSignal.timeout(22000),
-    headers: {
-      accept: "application/json",
-      "X-Timeout": "14",
-      ...(screenshot
-        ? { "X-Return-Format": "screenshot" }
-        : { "X-Wait-For-Selector": "body a[href], body main, body h1" }),
-    },
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    return;
-  }
-  const bytes = await limitedBytes(response, 1200000);
-  if (!bytes) return;
-  const data = JSON.parse(new TextDecoder().decode(bytes)).data;
-  if (data?.httpStatus !== 200 || data.url !== url.href) return;
-  const final = cleanUrl(data.finalUrl || data.url);
+  const data = await fetchReader(url.href, screenshot);
+  if (data.status !== 200 || !data.finalUrl) return;
+  const final = cleanUrl(data.finalUrl);
   if (
     final.protocol !== "https:" ||
     final.search ||
@@ -38,23 +26,6 @@ async function render(input: string, screenshot: boolean) {
     content: data.content,
     screenshotUrl: data.screenshotUrl,
   };
-}
-
-async function limitedBytes(response: Response, limit: number) {
-  const reader = response.body?.getReader();
-  if (!reader) return;
-  const bytes = new Uint8Array(limit);
-  let size = 0;
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) return bytes.subarray(0, size);
-    if (size + value.length > limit) {
-      await reader.cancel();
-      return;
-    }
-    bytes.set(value, size);
-    size += value.length;
-  }
 }
 
 // Produce input for the existing evidence extractor only. Never display reader markup.
@@ -94,6 +65,7 @@ export async function readEvidence(
   html: string,
   address: string,
   original: string,
+  home = false,
 ): Promise<Page> {
   try {
     return extractPage(html, address);
@@ -133,8 +105,24 @@ export async function readEvidence(
       /enable javascript|habilita (?:el )?javascript|javascript (?:is )?required/i.test(
         description,
       )
-    )
-      throw error;
+    ) {
+      if (!home || !error.hasScripts || source.search || input.search)
+        throw error;
+      // One final browser attempt before offering the manual form.
+      return {
+        url: address,
+        reading: "pending",
+        title,
+        brand,
+        description: "",
+        heading: "",
+        headings: [],
+        excerpt: "",
+        signals: {},
+        channels: [],
+        next: [],
+      };
+    }
     return {
       url: address,
       reading: "metadata",
@@ -163,14 +151,8 @@ export async function screenshotPreview(input: string, expected: string) {
     !sameBusiness(cleanUrl(expected), cleanUrl(result.url))
   )
     return;
-  const image = new URL(result.screenshotUrl);
-  if (
-    image.origin !== "https://storage.googleapis.com" ||
-    !/^\/reader-6b7dc\.appspot\.com\/(?:instant-)?screenshots\//.test(
-      image.pathname,
-    )
-  )
-    return;
+  const image = trustedScreenshot(result.screenshotUrl);
+  if (!image) return;
   const response = await fetch(image, {
     redirect: "error",
     signal: AbortSignal.timeout(5500),
@@ -189,4 +171,32 @@ export async function screenshotPreview(input: string, expected: string) {
       "x-content-type-options": "nosniff",
     },
   });
+}
+
+// Browser-supplied text cannot expand the set of URLs fetched by the crawler.
+export function browserEvidence(
+  partial: Page,
+  content: unknown,
+): Page | undefined {
+  if (
+    (partial.reading !== "metadata" && partial.reading !== "pending") ||
+    typeof content !== "string" ||
+    content.length > 65000 ||
+    content.trim().length < 120
+  )
+    return;
+  try {
+    const page = extractPage(
+      evidenceHtml(content, partial.title, partial.description),
+      partial.url,
+    );
+    return {
+      ...page,
+      brand: partial.brand || page.brand,
+      reading: "browser",
+      next: [],
+    };
+  } catch {
+    return;
+  }
 }

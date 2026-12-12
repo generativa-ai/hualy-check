@@ -40,7 +40,7 @@ export type DimensionId = (typeof dimensions)[number]["id"];
 export type Model = "leads" | "store" | "mixed" | "unknown";
 export type Origin = "Observada" | "Declarada" | "Inferida";
 export type Page = {
-  reading?: "rendered" | "metadata";
+  reading?: "rendered" | "metadata" | "browser" | "pending";
   url: string;
   title: string;
   brand: string;

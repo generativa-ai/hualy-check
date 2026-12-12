@@ -92,3 +92,29 @@ test("sigue cadenas de redirección internas y detiene ciclos", async () => {
     /redirecciones/,
   );
 });
+
+test("un sitio sin descripción puede completar la lectura en el navegador sin ampliar el rastreo", async (t) => {
+  const { browserEvidence } = await import("../src/dynamic");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 429 }),
+  );
+  const partial = await readEvidence(
+    '<body><app-root></app-root><script src="app.js"></script></body>',
+    site,
+    site,
+    true,
+  );
+  assert.equal(partial.reading, "pending");
+  assert.equal(browserEvidence(partial, ""), undefined);
+  const result = browserEvidence(
+    partial,
+    "# Productos\n" +
+      description.repeat(2) +
+      "\n[Contáctanos](https://example.com/contacto)\n[Llamar](tel:22223333)",
+  );
+  assert.equal(result?.reading, "browser");
+  assert.deepEqual(result?.next, []);
+  assert.equal(result?.channels[0].value, "22223333");
+});

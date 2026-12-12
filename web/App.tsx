@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { example } from "virtual:hualy-example";
 import type { Manual, View } from "../supabase/functions/_shared/types";
+import { readInBrowser } from "./reader";
 import { Presence, InterviewIntro } from "./Presence";
 import { ConversationAudio } from "./conversation";
 import MicrophoneButton from "./MicrophoneSetup";
@@ -489,7 +490,11 @@ function App() {
       const op =
         v.phase === "new" ? "home" : v.phase === "home" ? "more" : "context";
       setStage(op === "home" ? 0 : op === "more" ? 1 : 2);
-      v = (await api(op, {}, key)).view;
+      const content = op === "more" && ["metadata", "pending"].includes(v.sources[0]?.reading || "")
+        ? await readInBrowser(v, false)
+        : undefined;
+      if (serial.current !== n) return;
+      v = (await api(op, { content }, key)).view;
     }
     if (serial.current !== n) return;
     setView(v);

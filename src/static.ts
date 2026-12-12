@@ -20,7 +20,7 @@ export async function handle(
         ? "public,max-age=31536000,immutable"
         : "no-cache",
       "content-security-policy":
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://storage.googleapis.com/reader-6b7dc.appspot.com/; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https://r.jina.ai; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
       "permissions-policy": "camera=(), microphone=(self), geolocation=()",

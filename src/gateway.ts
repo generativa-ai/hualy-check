@@ -1,5 +1,5 @@
 import { pagePreview } from "./preview";
-import { readEvidence, screenshotPreview } from "./dynamic";
+import { browserEvidence, readEvidence, screenshotPreview } from "./dynamic";
 import {
   cleanUrl,
   readPublicPage,
@@ -122,7 +122,7 @@ export async function gateway(
       ].includes(op)
     )
       throw new Problem(404, "Ruta desconocida.");
-    const b = await readBody(req, op === "transcribe" ? 1400500 : 8500),
+    const b = await readBody(req, op === "transcribe" ? 1400500 : op === "more" ? 280000 : 8500),
       supabase = env.SUPABASE_URL,
       token = env.HUALY_GATEWAY_TOKEN;
     if (!supabase || !token)
@@ -289,6 +289,7 @@ export async function gateway(
     if (op === "home" || op === "more") {
       const claim = await edge("claimCrawl", { stage: op });
       if (claim.view) return json(claim);
+      const renderedHome = claim.partial && browserEvidence(claim.partial, b.content);
       const pages: Page[] = [],
         missed: string[] = [];
       const fetchOne = async (link: string) => {
@@ -298,7 +299,7 @@ export async function gateway(
             transport,
             claim.url,
           );
-          return { page: await readEvidence(html, finalUrl, link) };
+          return { page: await readEvidence(html, finalUrl, link, op === "home") };
         } catch (e) {
           return { miss: scrubMiss(link, e) };
         }
@@ -317,7 +318,7 @@ export async function gateway(
         }
       }
       return json(
-        await edge("finishCrawl", { lease: claim.lease, pages, missed }),
+        await edge("finishCrawl", { lease: claim.lease, pages, missed, renderedHome }),
       );
     }
     if (op === "save" || op === "promo") {

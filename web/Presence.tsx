@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Globe2, Pause, Play, Scan } from "lucide-react";
 import type { View } from "../supabase/functions/_shared/types";
 import "./presence.css";
+import { readInBrowser } from "./reader";
 import { Character } from "./Character";
 import MicrophoneButton from "./MicrophoneSetup";
 import type { ConversationAudio } from "./conversation";
@@ -136,6 +137,10 @@ function usePreviews(
             return toImage(res);
           const { document } = await res.json();
           if (document) return { document };
+        }
+        if (index === 0 && view.sources[index].reading) {
+          const image = await readInBrowser(view, true);
+          if (image) return { image };
         }
         if (view.sources[index].previewImage) {
           const image = await post("preview-image");
@@ -362,6 +367,7 @@ export function Presence({
                   src={preview.image}
                   className="hx-camera"
                   data-kind="web"
+                  referrerPolicy="no-referrer"
                   alt={"Vista de " + domain}
                 />
               ) : (
@@ -384,7 +390,8 @@ export function Presence({
                   : source?.reading === "metadata"
                     ? scene.label
                     : preview.image &&
-                        source?.reading === "rendered" &&
+                        (source?.reading === "rendered" ||
+                          source?.reading === "browser") &&
                         scene.kind === "web"
                       ? "Captura de la página"
                       : preview.document || scene.kind !== "web"
