@@ -16,7 +16,7 @@ import {
   rememberTurn,
   answerInterviewInquiry,
 } from "../_shared/ai.ts";
-import { anticipatedPrompt, interviewProgress } from "../_shared/interview.ts";
+import { anticipatedPrompt, conversationalPrompt, interviewProgress } from "../_shared/interview.ts";
 import { buildReport, currentReport, reportSpeech } from "../_shared/scoring.ts";
 
 declare const Deno: {
@@ -38,6 +38,7 @@ type Payload = {
   question?: string;
   reply?: string;
   inquiry?: string;
+  previous?: string;
   audio?: string;
   mime?: string;
   op: string;
@@ -299,8 +300,14 @@ Deno.serve(async (req) => {
       await throttle(b.op + ":" + r.id, b.op === "transcribe" ? 36 : 18, 3600);
       await throttle("voice:all", 1800, 86400);
       let spoken = summary ? reportSpeech(r.report!) : question!.title;
-      if (b.op === "speak" && b.reply === "next" && question)
-        spoken = anticipatedPrompt(question, r.context?.model === "store");
+      if (b.op === "speak" && b.reply === "next" && question) {
+        // Select server-defined transitions only. Never synthesize a raw answer.
+        const store = r.context?.model === "store";
+        const previous = plain(b.previous, 350);
+        spoken = previous && question.id === "volume"
+          ? conversationalPrompt(question, previous, store)
+          : anticipatedPrompt(question, store);
+      }
       if (b.op === "speak" && b.reply === "presence")
         spoken = "Sí, te escucho. Cuéntame, te sigo.";
       if (b.op === "speak" && b.reply === "inquiry" && question) {

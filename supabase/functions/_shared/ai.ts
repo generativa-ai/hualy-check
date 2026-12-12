@@ -11,7 +11,7 @@ import {
   type Report,
   type Answers,
 } from "./types.ts";
-import { baseContext, conversationalPrompt, exampleFor, questions } from "./interview.ts";
+import { baseContext, conversationalPrompt, exampleFor, monthlyQuote, questions } from "./interview.ts";
 export type AiConfig = { key: string; model: string };
 const str = { type: "string" };
 function obj(properties: Record<string, unknown>) {
@@ -160,14 +160,21 @@ export async function answerInterviewInquiry(
   question: Question, inquiry: string, answers: Answers, context: Context | null,
   config: () => Promise<AiConfig>,
 ) {
+  const intent = fold(inquiry);
+  if (/^(?:¿)?(?:a que te refieres con|que (?:son|significa[n]?)) (?:los )?(?:posibles clientes|clientes potenciales)\??$/.test(intent))
+    return "Son personas que han mostrado interés, aunque todavía no hayan comprado. Por ejemplo, alguien que te escribe para pedir un precio.";
+  if (/^(?:¿)?(?:(?:me )?(?:das|puedes dar|podrias dar)|dame) un ejemplo(?:,? por favor)?[.?!]?$/.test(intent))
+    return exampleFor(question);
   try {
     const reply = await interpret(await config(), "hualy_voice_reply", obj({ replica: str }),
-      "La persona te hizo una pregunta durante tu entrevista. Contéstala directamente en una o dos frases breves para decir en voz alta. Usa el contexto de esta entrevista, explica términos con un ejemplo si ayuda y vuelve al tema actual de forma natural. No contestes la entrevista en nombre de la persona. Si pregunta sobre otro tema, reconduce con amabilidad.",
+      "La persona te hizo una pregunta durante tu entrevista. Contesta en una o dos frases completas, con un máximo de 35 palabras en total. Usa el contexto de esta entrevista, explica términos con un ejemplo si ayuda y vuelve al tema actual de forma natural. No contestes la entrevista en nombre de la persona. Si pregunta sobre otro tema, reconduce con amabilidad.",
       { consulta: scrub(inquiry), preguntaActual: question.title, tema: question.id,
         temasPendientes: answerIds.filter((id) => !answers[id]), negocio: context?.name,
         oferta: scrub(context?.offer || ""), historial: answerIds.filter(id=>answers[id]).map(id=>({tema:id,respuesta:scrub(answers[id]!)})) },
-      140, 4200);
-    return plain(reply.replica, 350) || exampleFor(question);
+      140, 2200);
+    const text = plain(reply.replica, 350);
+    const complete = text.match(/^.*[.?!](?=\s|$)/)?.[0];
+    return complete || exampleFor(question);
   } catch {
     return exampleFor(question);
   }
@@ -227,8 +234,16 @@ export async function rememberTurn(
   const first = pending[0];
   if (updated[position + 1] === first)
     first.title = conversationalPrompt(first, answers[changed.id] || "", context?.model === "store");
-  if (voice && !needsInterpretation(answers[changed.id]!, pending))
-    return { questions: updated, answers };
+  if (voice) {
+    const answer = answers[changed.id]!;
+    const volume = first.id === "volume" && monthlyQuote(answer);
+    if (volume) {
+      answers.volume = volume;
+      first.answeredFrom = changed.id;
+    }
+    if (!needsInterpretation(answer, pending.filter(q => !answers[q.id])))
+      return { questions: updated, answers };
+  }
   try {
     const fact = obj({ tema: str, origen: str, cita: str });
     const result = await interpret(
@@ -284,8 +299,6 @@ export async function rememberTurn(
   } catch {
     // Even without a model, recognize unambiguous volunteered facts with their units.
     const patterns: Partial<Record<Question["id"], RegExp>> = {
-      volume:
-        /(?:unas? |aproximadamente |entre )?\d+(?: (?:y|a) \d+)? consultas (?:comerciales )?(?:al mes|por mes|mensuales)/i,
       response:
         /(?:respondemos|contestamos|tardamos en responder) (?:en |unos? |menos de |más de )*\d+ (?:minutos?|horas?|días?)/i,
       follow:
@@ -293,7 +306,7 @@ export async function rememberTurn(
     };
     for (const q of pending) {
       const pattern = patterns[q.id];
-      if (!pattern) continue;
+      if (!pattern && q.id !== "volume") continue;
       for (const item of direct) {
         // Complex corrections or negations are better clarified than guessed.
         if (
@@ -302,7 +315,9 @@ export async function rememberTurn(
           )
         )
           continue;
-        const quote = item.respuesta.match(pattern)?.[0];
+        const quote = pattern
+          ? item.respuesta.match(pattern)?.[0]
+          : monthlyQuote(item.respuesta);
         if (quote) {
           answers[q.id] = quote;
           q.answeredFrom = item.id;

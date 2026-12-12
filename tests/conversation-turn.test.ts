@@ -213,6 +213,14 @@ test("las respuestas breves de voz conservan el contexto y evitan otra llamada a
   );
   assert.match(second.questions[2].title, /esas consultas/);
   assert.equal(calls, 0);
+  const volunteered = await rememberTurn(qs, {}, {
+    source: "Instagram. Recibimos cuarenta consultas al mes.",
+  }, ctx, config, true);
+  assert.equal(calls, 0);
+  const interview = interviewProgress(volunteered.questions, volunteered.answers);
+  assert.equal(interview.questions[1].partialQuote, "cuarenta consultas al mes");
+  assert.match(interview.questions[1].title, /meses con muchas/);
+  assert.equal(interview.pending, "volume");
   const detailed = await rememberTurn(qs, {}, {
     source: "Instagram. Recibimos 40 consultas al mes y respondemos en 5 minutos.",
   }, ctx, config, true);

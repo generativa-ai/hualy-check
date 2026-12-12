@@ -19,7 +19,11 @@ export class ConversationAudio {
   deviceId = rememberedInput();
   noiseSuppression = true;
   presenceAudio?: AudioBuffer;
-  prepared?: { id: string; title: string; audio: AudioBuffer };
+  readonly playbackRequests = new AbortController();
+  prepared?: {
+    id: string;
+    clip: Promise<{ title: string; audio: AudioBuffer } | undefined>;
+  };
   private module?: Promise<void>;
   private mic?: MediaStream;
   constructor() {
@@ -99,6 +103,7 @@ export class ConversationAudio {
     this.mic = undefined;
   }
   close() {
+    this.playbackRequests.abort();
     this.prepared = undefined;
     this.release();
     if (this.context.state !== "closed")

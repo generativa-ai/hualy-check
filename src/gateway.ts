@@ -197,7 +197,12 @@ export async function gateway(
       return data;
     }
     if (op === "speak") {
-      const audio = await edge(op, { question: b.question, reply: b.reply, inquiry: b.inquiry });
+      const audio = await edge(op, {
+        question: b.question,
+        reply: b.reply,
+        inquiry: b.inquiry,
+        previous: b.previous,
+      });
       if (!(audio instanceof Response))
         throw new Problem(503, "Audio no disponible.");
       return audio;

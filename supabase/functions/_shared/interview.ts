@@ -205,6 +205,7 @@ export function conversationalPrompt(
   if (!known(previous)) return "Podemos dejar ese dato pendiente. " + q.title;
   const text = fold(previous);
   if (q.id === "volume") {
+    if (monthlyQuote(previous)) return followUps.volume;
     const channel = previous.match(
       /\b(?:Instagram|WhatsApp|Google|Facebook|TikTok|LinkedIn)\b/i,
     )?.[0];
@@ -265,6 +266,21 @@ for (const [i, word] of "treinta cuarenta cincuenta sesenta setenta ochenta nove
   numerals.set(word, 30 + i * 10);
 for (const word of ["un", "una"]) numerals.set(word, 1);
 for (const word of ["veintiun", "veintiuna"]) numerals.set(word, 21);
+
+// Match the units as well as the number. Keep the exact transcript in evidence.
+const count = String.raw`(?:\d+|(?:${[...numerals.keys()].join("|")}|cien|doscientas|trescientas)(?: y (?:una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve))?)`;
+const monthly = new RegExp(
+  String.raw`\b(?:unas? |aproximadamente |entre )?${count}(?: (?:y|a) ${count})? consultas (?:comerciales )?(?:al mes|por mes|mensuales)\b`,
+);
+export function monthlyQuote(answer: string) {
+  const text = fold(answer);
+  if (/\b(?:antes|ya no|en vez de|pero|aunque|no|menos de|mas de)\b/.test(text))
+    return;
+  const match = monthly.exec(text);
+  if (!match || /(?:\d[.,]|ciento |mil |cientas )$/.test(text.slice(0, match.index)))
+    return;
+  return answer.slice(match.index, match.index + match[0].length);
+}
 
 function spokenTimes(text: string) {
   return text

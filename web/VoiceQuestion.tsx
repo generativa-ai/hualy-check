@@ -121,11 +121,15 @@ export default function VoiceQuestion({
       "content-type": "application/json",
       authorization: "Bearer " + token,
     };
-    async function post(op: string, data: Record<string, string>) {
+    async function post(
+      op: string,
+      data: Record<string, string>,
+      requestSignal = signal,
+    ) {
       const res = await fetch("/api/" + op, {
         method: "POST",
         headers,
-        signal,
+        signal: requestSignal,
         body: JSON.stringify({ question: question.id, ...data }),
       });
       if (!res.ok)
@@ -135,13 +139,17 @@ export default function VoiceQuestion({
         );
       return res;
     }
-    async function prepareNext() {
-      if (!nextQuestion || session.prepared?.id === nextQuestion.id) return;
-      const res = await post("speak", { question: nextQuestion.id, reply: "next" });
-      const title = decodeURIComponent(res.headers.get("x-hualy-reply") || "");
-      const audio = await session.context.decodeAudioData(await res.arrayBuffer());
-      if (title && !signal.aborted)
-        session.prepared = { id: nextQuestion.id, title, audio };
+    function prepareNext(previous = "") {
+      if (!nextQuestion || (!previous && session.prepared?.id === nextQuestion.id)) return;
+      const id = nextQuestion.id;
+      const clip = post("speak", { question: id, reply: "next", previous }, session.playbackRequests.signal)
+        .then(async res => {
+          const title = decodeURIComponent(res.headers.get("x-hualy-reply") || "");
+          const audio = await session.context.decodeAudioData(await res.arrayBuffer());
+          return { title, audio };
+        })
+        .catch(() => undefined);
+      session.prepared = { id, clip };
     }
     async function turn() {
       setNotice("");
@@ -153,7 +161,9 @@ export default function VoiceQuestion({
         const prepared = session.prepared;
         if (prepared?.id === question.id) {
           session.prepared = undefined;
-          if (prepared.title === question.title) clip.current = prepared.audio;
+          const loaded = await prepared.clip;
+          signal.throwIfAborted();
+          if (loaded?.title === question.title) clip.current = loaded.audio;
         }
         if (!clip.current) {
           const res = await post("speak", {});
@@ -185,8 +195,9 @@ export default function VoiceQuestion({
           .then((buffer) => session.presenceAudio = buffer)
           .catch(() => { presenceRequest = undefined; return undefined; });
       };
-      // Warm the next clip during playback, outside the critical path.
-      if (decoded) void prepareNext().catch(() => {});
+      // The volume question depends on which acquisition channel was named.
+      // Prepare that one concurrently with saving; warm the rest during playback.
+      if (decoded && nextQuestion?.id !== "volume") prepareNext();
       let held = "";
       let spoken = question.title;
       let prompt = decoded,
@@ -298,6 +309,7 @@ export default function VoiceQuestion({
             return;
           }
           setState("saving");
+          if (nextQuestion?.id === "volume") prepareNext(text);
           onSubmit.current(text);
           return;
         }
