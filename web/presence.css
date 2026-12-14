@@ -111,7 +111,7 @@
   margin: 0.45rem auto 1rem;
 }
 .hx-tour:not(.hx-ready) .hx-canvas {
-  max-width: min(48rem, 90svh);
+  max-width: min(48rem, max(26rem, calc((100svh - 27rem) * 1.77)));
 }
 .hx-viewport[data-focused] .hx-excerpt {
   display: none;
@@ -576,7 +576,7 @@
   animation: hv-speak 1.35s ease-in-out infinite alternate;
 }
 .hv-character[data-state="hearing"] svg {
-  animation: hv-listen 2.4s ease-in-out infinite alternate;
+  animation: hv-listen 3.2s ease-in-out infinite;
 }
 .hv-status {
   display: flex;
@@ -637,9 +637,33 @@
     transform: translateY(-4px) rotate(-2deg) scale(1.022);
   }
 }
+/* A short nod at speech onset, then hold an attentive pose between nods. */
 @keyframes hv-listen {
-  to {
-    transform: rotate(3deg) translateY(-3px);
+  0%, 100% { transform: scale(1.015); }
+  10% { transform: translateY(4.4%) rotate(-2deg) scale(1.035, .98); }
+  21%, 66% { transform: translateY(-1.5%) rotate(-3deg) scale(1.04); }
+  78% { transform: translateY(2%) rotate(-1deg) scale(1.03, 1); }
+}
+@keyframes hv-look-down {
+  0%, 100% { transform: translateY(0); }
+  10% { transform: translateY(15px) scaleY(.93); }
+  21%, 66% { transform: translateY(-3px); }
+  78% { transform: translateY(9px) scaleY(.97); }
+}
+.hv-character[data-state="hearing"]::before {
+  background: radial-gradient(ellipse, #ff359d88, #ce337247 43%, transparent 71%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hv-character[data-state="hearing"] .hv-visor {
+    transform-origin: 266px 215px;
+    animation: hv-look-down 3.2s ease-in-out infinite;
+  }
+  .hv-character[data-state="hearing"]::before {
+    transform: scale(calc(1.08 + var(--level, 0) * .48));
+    transition: transform .13s ease-out;
+  }
+  .hv-character[data-state="listening"] svg {
+    transform: rotate(-4deg) scale(1.02);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -779,4 +803,77 @@
   0%, 100% { transform: scaleY(1); }
   16% { transform: scaleY(.1); }
   35%, 65% { transform: translateY(-4px) scaleY(1.12); }
+}
+
+/* The two evaluation steps are independent of the number of interview questions. */
+.hx-steps {
+  --step-bg: var(--brand-canvas);
+  --step-accent: var(--brand-accent-text);
+  --step-muted: var(--brand-muted);
+  --step-line: #c6c5ca;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.5rem, 2vw, 1.3rem);
+  min-height: 4.6rem;
+  padding: .8rem .65rem;
+  background: var(--step-bg);
+}
+.hx-steps[data-dark="true"] {
+  --step-bg: #101013;
+  --step-accent: #ff88c2;
+  --step-muted: #bcb6be;
+  --step-line: #4a434b;
+  color: white;
+}
+.hx-step {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  color: var(--step-muted);
+  line-height: 1.22;
+}
+.hx-step i {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--step-line);
+}
+.hx-step svg { width: 1.15rem; }
+.hx-step strong { display: block; font-size: 1rem; font-weight: 500; }
+.hx-step small { display: block; font-size: .78rem; }
+.hx-step[aria-current] { color: inherit; }
+.hx-step[aria-current] small { color: var(--step-accent); font-weight: 600; }
+.hx-step[aria-current] i {
+  background: var(--step-accent);
+  border-color: transparent;
+  color: var(--step-bg);
+  box-shadow: 0 0 0 5px #e445981f;
+}
+.hx-step[data-done] i { color: var(--step-accent); border-color: currentColor; }
+.hx-step-line {
+  width: clamp(1.5rem, 12vw, 7rem);
+  height: 2px;
+  background: var(--step-line);
+}
+.hx-step[data-done] + .hx-step-line { background: var(--step-accent); }
+.hx-steps + .hx-scene {
+  min-height: calc(100svh - 9.3rem);
+  padding-block: clamp(1rem, 3vh, 2.75rem);
+}
+.hx-ready :is(.hx-camera, .hx-mist) { animation: none; }
+@media (max-width: 850px) {
+  .hx-ready .hx-intro { grid-row: 1; }
+  .hx-ready .hx-canvas { max-width: 23rem; }
+  .hx-ready .hx-frame { aspect-ratio: 16/9; }
+}
+@media (max-width: 32rem) {
+  .hx-step { gap: .4rem; }
+  .hx-step i { width: 1.85rem; }
+  .hx-step svg { width: 1rem; }
+  .hx-step small { font-size: .72rem; }
+  .hx-step strong { font-size: .88rem; }
+  .hx-step-line { width: 6vw; }
 }

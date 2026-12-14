@@ -142,24 +142,26 @@ export function Character({
               <use href={art} />
             </g>
           </g>
-          {/* Curved glass and independent lights keep the face legible at avatar size. */}
-          <path fill={"url(#" + id + "-glass)"}
-            d="M187 209 Q188 180 204 173 Q230 160 268 159 Q311 158 324 178 Q337 196 337 230 Q337 252 325 260 Q309 271 267 271 Q213 272 199 257 Q186 246 187 209Z" />
-          <path fill={"url(#" + id + "-reflection)"}
-            d="M196 184 Q213 163 259 161 Q288 159 307 167 Q242 166 200 217Z" />
-          <path fill={"url(#" + id + "-reflection)"} opacity=".56"
-            d="M307 172 Q331 182 333 224 L325 222 Q322 192 307 172Z" />
-          <g className="hv-gaze">
-            <g className="hv-eyes">
-              <use href={"#" + id + "-leds"} fill="#ff0088" stroke="#ff0088" strokeWidth="6"
-                filter={"url(#" + id + "-light)"} />
-              <use href={"#" + id + "-leds"} fill="#ff53b9" stroke="#ff1599" strokeWidth="2" />
+          <g className="hv-visor">
+            {/* Curved glass and independent lights keep the face legible at avatar size. */}
+            <path fill={"url(#" + id + "-glass)"}
+              d="M187 209 Q188 180 204 173 Q230 160 268 159 Q311 158 324 178 Q337 196 337 230 Q337 252 325 260 Q309 271 267 271 Q213 272 199 257 Q186 246 187 209Z" />
+            <path fill={"url(#" + id + "-reflection)"}
+              d="M196 184 Q213 163 259 161 Q288 159 307 167 Q242 166 200 217Z" />
+            <path fill={"url(#" + id + "-reflection)"} opacity=".56"
+              d="M307 172 Q331 182 333 224 L325 222 Q322 192 307 172Z" />
+            <g className="hv-gaze">
+              <g className="hv-eyes">
+                <use href={"#" + id + "-leds"} fill="#ff0088" stroke="#ff0088" strokeWidth="6"
+                  filter={"url(#" + id + "-light)"} />
+                <use href={"#" + id + "-leds"} fill="#ff53b9" stroke="#ff1599" strokeWidth="2" />
+              </g>
             </g>
-          </g>
-          <path d="M260 242 Q274 253 288 241" fill="none" stroke="#ff7fcd"
-            strokeLinecap="round" strokeWidth="4" />
-          <g ref={mouth} className="hv-mouth">
-            <path d="M259 241 Q274 249 289 240 C286 254 264 255 259 241Z" fill="#ff76c8" />
+            <path d="M260 242 Q274 253 288 241" fill="none" stroke="#ff7fcd"
+              strokeLinecap="round" strokeWidth="4" />
+            <g ref={mouth} className="hv-mouth">
+              <path d="M259 241 Q274 249 289 240 C286 254 264 255 259 241Z" fill="#ff76c8" />
+            </g>
           </g>
         </g>
       </svg>

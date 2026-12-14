@@ -228,3 +228,35 @@ test("las respuestas breves de voz conservan el contexto y evitan otra llamada a
   assert.equal(detailed.answers.volume, "40 consultas al mes");
   assert.equal(detailed.answers.response, "respondemos en 5 minutos");
 });
+
+test("la voz y el texto conectan la pregunta con la respuesta sin repetir datos privados", async () => {
+  const { conversationalPrompt, anticipatedPrompt } = await import("../supabase/functions/_shared/interview");
+  const previous = ["Instagram y Facebook, escríbeme a prueba@example.com", "40 consultas", "En quince minutos", "Seguimiento manual ocasional"];
+  let conversation = { questions: qs, answers: {} };
+  for (const [i, value] of previous.entries()) {
+    const next = qs[i + 1];
+    const prompt = conversationalPrompt(next, value, false);
+    conversation = await rememberTurn(
+      conversation.questions, conversation.answers,
+      { ...conversation.answers, [qs[i].id]: value }, ctx, offline, true,
+    );
+    assert.equal(conversation.questions[i + 1].title, prompt);
+    assert.equal(prompt.split("?").length, 2);
+    assert.doesNotMatch(prompt, /example.com/);
+    assert.match(prompt, [/Instagram, Facebook/, /Perfecto, lo tengo/, /Entiendo/, /seguimiento manual/][i]);
+    if (i === 1 || i === 2) assert.equal(prompt, anticipatedPrompt(next, false));
+  }
+});
+
+test("las transiciones no confirman datos desconocidos, negativos o ya adelantados", async () => {
+  const { conversationalPrompt: next } = await import("../supabase/functions/_shared/interview");
+  for (const text of ["No lo sé.", "Prefiero no responder", "No aplica", "No sé"])
+    assert.match(next(qs[2], text, false), /pendiente/);
+  assert.doesNotMatch(next(qs[1], "Antes Instagram, pero ya no.", false), /Instagram/);
+  assert.doesNotMatch(next(qs[2], "Cero consultas", false), /Perfecto/);
+  assert.doesNotMatch(next(qs[2], "Son 10 y nos cuesta atenderlas", false), /Perfecto/);
+  assert.match(next(qs[4], "Sin seguimiento", false), /retomar el contacto/);
+  assert.match(next(qs[4], "Recuperación automática del carrito", true), /compra/);
+  const partial = {...qs[2], partialQuote: "respondemos por correo", title: "¿Cuánto tardas en contestar ese correo?"};
+  assert.equal(next(partial, "30", false), partial.title);
+});

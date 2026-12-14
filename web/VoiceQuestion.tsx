@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, Play, RotateCcw } from "lucide-react";
+import { anticipatedPrompt, conversationalPrompt } from "../supabase/functions/_shared/interview";
 import type { Question } from "../supabase/functions/_shared/types";
 import {
   ConversationAudio,
@@ -16,6 +17,7 @@ type Props = {
   session: ConversationAudio;
   question: Question;
   nextQuestion?: Question;
+  store: boolean;
   token: string;
   saved: string;
   lastAnswer?: string;
@@ -45,10 +47,10 @@ const labels: Record<State, string> = {
   permission: "Conectando el micrófono…",
   listening: "Te escucho. Puedes hablar.",
   thinking: "Tómate tu tiempo. Sigo escuchando.",
-  hearing: "Te estoy escuchando…",
-  transcribing: "Entendiendo tu respuesta…",
+  hearing: "Te sigo…",
+  transcribing: "Te escucho…",
   replying: "Hualy está preparando su respuesta…",
-  saving: "Guardando tu respuesta…",
+  saving: "Un momento…",
   review: "Revisa tu respuesta",
   paused: "Conversación en pausa",
 };
@@ -57,6 +59,7 @@ export default function VoiceQuestion({
   session,
   question,
   nextQuestion,
+  store,
   token,
   saved,
   lastAnswer,
@@ -100,7 +103,7 @@ export default function VoiceQuestion({
   const mouth = useRef<SVGGElement>(null);
   const controller = useRef<AbortController | null>(null),
     clip = useRef<AudioBuffer | null>(null),
-    meter = useRef<HTMLDivElement>(null);
+    stage = useRef<HTMLDivElement>(null);
   const onSubmit = useRef(submit);
   onSubmit.current = submit;
   function pause() {
@@ -195,9 +198,10 @@ export default function VoiceQuestion({
           .then((buffer) => session.presenceAudio = buffer)
           .catch(() => { presenceRequest = undefined; return undefined; });
       };
-      // The volume question depends on which acquisition channel was named.
-      // Prepare that one concurrently with saving; warm the rest during playback.
-      if (decoded && nextQuestion?.id !== "volume") prepareNext();
+      // The channel and follow-up method often change the next question.
+      // Wait for those two answers to avoid synthesizing two competing clips.
+      const personalize = nextQuestion?.id === "volume" || nextQuestion?.id === "challenge";
+      if (decoded && !personalize) prepareNext();
       let held = "";
       let spoken = question.title;
       let prompt = decoded,
@@ -223,7 +227,7 @@ export default function VoiceQuestion({
               );
               setWaitingForVoice(waiting);
               if (heard) setNotice("");
-              meter.current?.style.setProperty("--level", String(level));
+              stage.current?.style.setProperty("--level", String(level));
             },
             async (frames) => {
               const audio = await wavBase64(frames, session.context.sampleRate);
@@ -309,7 +313,11 @@ export default function VoiceQuestion({
             return;
           }
           setState("saving");
-          if (nextQuestion?.id === "volume") prepareNext(text);
+          // Only replace a warmed clip when this answer changes the transition.
+          // Synthesis runs in parallel with saving. Check the final title before playing.
+          if (nextQuestion && (personalize ||
+            conversationalPrompt(nextQuestion, text, store) !== anticipatedPrompt(nextQuestion, store)))
+            prepareNext(text);
           onSubmit.current(text);
           return;
         }
@@ -342,15 +350,15 @@ export default function VoiceQuestion({
       run.abort();
       session.mute();
     };
-  }, [attempt, session, question.id, token, index, nextQuestion?.id]);
+  }, [attempt, session, question.id, token, index, nextQuestion?.id, store]);
 
   const review = state === "review" || (state === "saving" && !!error);
   return (
     <section className="hx-scene hx-intro hx-voice">
-      <div className="hx-stage">
+      <div className="hx-stage" ref={stage}>
         <Character state={state} mouth={mouth} />
         <div className="hx-caption">
-          Entrevista · Pregunta {index + 1} de {total}
+          Pregunta {index + 1} de {total}
         </div>
         <h1 aria-label={question.title}>
           <QuestionText
@@ -365,7 +373,6 @@ export default function VoiceQuestion({
         </div>
         <div
           className="hv-meter"
-          ref={meter}
           data-active={[
             "speaking",
             "listening",

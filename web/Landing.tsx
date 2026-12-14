@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Globe2,
   Timer,
-  ListChecks,
   LoaderCircle,
   MessagesSquare,
   Pause,
@@ -16,9 +15,8 @@ import "./landing.css";
 
 const copy = commercialSpanish.landing;
 const steps = [
-  { Icon: ScanSearch, title: "Exploramos tu sitio", detail: "Revisamos tu oferta y tus canales de contacto." },
-  { Icon: MessagesSquare, title: "Conversamos contigo", detail: "Responde cinco preguntas por voz o por escrito." },
-  { Icon: ListChecks, title: "Recibes tu plan de acción", detail: "Consulta tu puntaje y qué mejorar primero." },
+  { Icon: ScanSearch, title: "1. Analizamos tu presencia online", detail: "Revisamos tu oferta y tus canales de contacto." },
+  { Icon: MessagesSquare, title: "2. Entrevista con Hualy", detail: "Responde cinco preguntas por voz o por escrito y recibe tu plan de acción." },
 ];
 
 export default function Landing({
@@ -153,7 +151,7 @@ export default function Landing({
                 {message}
               </p>
             )}
-            <p className="hl-note"><Timer size={16} aria-hidden="true" /> {copy.note}</p>
+            <p className="hl-note" role="status"><Timer size={16} aria-hidden="true" /> {busy ? "Paso 1 de 2 · Analizando tu presencia online…" : copy.note}</p>
           </form>
         </div>
         <button

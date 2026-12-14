@@ -362,7 +362,7 @@ export default function Interview({
         <div>
           <span className="hiv-eyebrow">
             <MessageSquareText size={16} aria-hidden="true" />
-            Tu diagnóstico
+            Entrevista con Hualy
           </span>
           <h1>Conversemos sobre tu negocio</h1>
         </div>

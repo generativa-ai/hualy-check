@@ -185,15 +185,22 @@ export function exampleFor(question: Question) {
   }[question.id];
 }
 
-// Preparable transitions contain no assumption about the actual number or duration.
+// Warm the usual transitions while the person thinks. Spoken and written
+// acknowledgments are part of the next question, never separate audio clips.
 export function anticipatedPrompt(q: Question, store: boolean) {
   if (q.partialQuote || q.answeredFrom) return q.title;
   if (q.id === "response")
     return store
-      ? "Cuando te hacen una de esas consultas antes de pagar, ¿cuánto tardas en responder?"
-      : "Cuando llega una de esas consultas, ¿cuánto tardas en responder?";
-  if (q.id === "follow" && !store)
-    return "Y si el cliente deja de responder, ¿cómo retomas el contacto?";
+      ? "Perfecto, lo tengo. Si alguien necesita ayuda antes de pagar, ¿cuánto tardas en responder?"
+      : "Perfecto, lo tengo. Cuando llega una de esas consultas, ¿cuánto tardas en responder?";
+  if (q.id === "follow")
+    return store
+      ? "Entiendo. ¿Y qué haces si alguien deja su carrito pendiente?"
+      : "Entiendo. Y si el cliente deja de responder, ¿cómo retomas el contacto?";
+  if (q.id === "challenge")
+    return store
+      ? "Ah, ok. ¿Qué suele frenar a tus clientes justo antes de pagar?"
+      : "Ah, ok. Piensa en una venta que se complicó. ¿Dónde se trabó?";
   return q.title;
 }
 
@@ -202,29 +209,58 @@ export function conversationalPrompt(
   previous: string,
   store: boolean,
 ) {
-  if (!known(previous)) return "Podemos dejar ese dato pendiente. " + q.title;
-  const text = fold(previous);
+  if (q.partialQuote || q.answeredFrom) return q.title;
+  const text = fold(previous).trim();
+  const base = q.baseTitle || q.title;
+  if (!known(previous) || /^(?:no (?:lo )?se|ni idea|no tengo (?:ese|el) dato|no sabria decirte)\b/.test(text))
+    return "Está bien, lo dejamos pendiente. " + base;
   if (q.id === "volume") {
     if (monthlyQuote(previous)) return followUps.volume;
-    const channel = previous.match(
-      /\b(?:Instagram|WhatsApp|Google|Facebook|TikTok|LinkedIn)\b/i,
-    )?.[0];
-    if (channel && !/\b(?:no|antes|pero|menos)\b/.test(text))
-      return (
-        "Entre " + channel + " y los demás canales, ¿cuántas consultas " +
-        (store ? "de compra " : "") + "recibes al mes?"
-      );
-    if (/referidos|recomendacion/.test(text))
-      return "Pensemos también en quienes llegan por otras vías. " + q.title;
+    const channels = ["Instagram", "WhatsApp", "Google", "Facebook", "TikTok", "LinkedIn"]
+      .filter(name => new RegExp("\\b" + name + "\\b", "i").test(previous))
+      .slice(0, 2);
+    const simple = !/\b(?:no|antes|pero|menos|excepto|sin)\b/.test(text);
+    if (channels.length && simple)
+      return "Ah, ok. Contando " + channels.join(", ") + " y los demás canales, ¿cuántas consultas " +
+        (store ? "de compra " : "") + "recibes al mes?";
+    if (simple && /referidos|recomendacion|boca a boca/.test(text))
+      return "Entiendo, por recomendaciones. ¿Cuántas consultas recibes al mes en total?";
+    if (simple && /publicidad|anuncios|campanas/.test(text))
+      return "Ah, ok. Sumando los anuncios y los demás canales, ¿cuántas consultas recibes al mes?";
+    return "Ya veo. " + base;
   }
-  if (q.id === "response" || q.id === "follow")
-    return anticipatedPrompt(q, store);
-  if (
-    q.id === "challenge" &&
-    /^(?:sin seguimiento|no (?:hacemos|damos) seguimiento)[.!]?$/.test(text)
-  )
-    return "Me cuentas que no suelen retomar el contacto. ¿Qué se les hace más difícil al cerrar una venta?";
-  return q.title;
+  if (q.id === "response") {
+    if (/^(?:cero|0|ninguna|no recibimos)(?: consultas)?(?: al mes)?[.!]?$/.test(text))
+      return "Entiendo. Si hoy te escribiera un cliente, ¿cuánto tardaría en recibir respuesta?";
+    if (/\b(?:perdemos|cuesta|complica|dificil|problema|desborda)\b/.test(text))
+      return "Entiendo. Cuando llegan esas consultas, ¿cuánto suelen esperar por una respuesta?";
+    if (volumeBand(previous) === 3 && !/\b(?:no|antes|pero|menos)\b/.test(text))
+      return "Con ese volumen, ¿cuánto suele esperar alguien por la primera respuesta?";
+    if (/\b(?:depende|varia|temporada|no siempre)\b/.test(text))
+      return "Ya veo. En los meses de más actividad, ¿cuánto tardas en responder?";
+  }
+  if (q.id === "follow" && !store) {
+    if (/\b(?:no respondemos|no contestamos|sin respuesta)\b/.test(text))
+      return "Gracias por contármelo. ¿Cómo manejan las consultas que quedan pendientes?";
+    if (/\b(?:al dia siguiente|un dia|24 horas|veinticuatro horas)\b/.test(text) &&
+      !/\b(?:no|menos|antes|pero|las 24 horas)\b/.test(text))
+      return "Entiendo. Después de esa primera respuesta, ¿qué haces si el cliente ya no contesta?";
+  }
+  if (q.id === "challenge") {
+    if (/^(?:sin seguimiento|no (?:hacemos|damos) seguimiento|no volvemos a (?:llamar|escribir))[.!]?$/.test(text))
+      return "Entiendo. ¿Qué les dificulta retomar el contacto?";
+    if (!/\b(?:no|sin|antes|pero|nunca)\b/.test(text)) {
+      if (followBand(previous) === 95)
+        return store
+          ? "Ya veo. Aun con ese seguimiento automático, ¿qué suele frenar la compra?"
+          : "Ya veo. Después del seguimiento automático, ¿en qué punto suele frenarse la venta?";
+      if (/\bmanual(?:mente)?\b/.test(text))
+        return "Ah, ok. Con ese seguimiento manual, ¿qué parte de la venta se te complica más?";
+      if (/\bcrm\b/.test(text))
+        return "Entiendo. ¿En qué etapa del proceso que registras en el CRM se complican más las ventas?";
+    }
+  }
+  return anticipatedPrompt(q, store);
 }
 
 // A fact volunteered in a different turn informs the follow-up. It does not

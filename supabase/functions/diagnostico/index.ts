@@ -304,7 +304,7 @@ Deno.serve(async (req) => {
         // Select server-defined transitions only. Never synthesize a raw answer.
         const store = r.context?.model === "store";
         const previous = plain(b.previous, 350);
-        spoken = previous && question.id === "volume"
+        spoken = previous
           ? conversationalPrompt(question, previous, store)
           : anticipatedPrompt(question, store);
       }

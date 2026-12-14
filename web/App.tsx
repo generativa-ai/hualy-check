@@ -22,7 +22,7 @@ import {
 import { example } from "virtual:hualy-example";
 import type { Manual, View } from "../supabase/functions/_shared/types";
 import { readInBrowser } from "./reader";
-import { Presence, InterviewIntro } from "./Presence";
+import { Presence, InterviewIntro, EvaluationSteps } from "./Presence";
 import { ConversationAudio } from "./conversation";
 import MicrophoneButton from "./MicrophoneSetup";
 import VoiceQuestion from "./VoiceQuestion";
@@ -623,6 +623,7 @@ function App() {
         setIndex(pending);
         return;
       }
+      window.scrollTo(0, 0);
       setStage(3);
       setScreen("work");
       try {
@@ -742,12 +743,20 @@ function App() {
         id="contenido"
         tabIndex={-1}
       >
+        {((screen === "work" && stage >= 0) || screen === "intro" ||
+          screen === "manual" || screen === "interview") && (
+          <EvaluationSteps
+            interview={screen === "intro" || screen === "interview" || (screen === "work" && stage === 3)}
+            manual={screen === "manual" || !!view?.manual}
+            complete={screen === "work" && stage === 3}
+            dark={!!dark}
+          />
+        )}
         {isLanding && <Landing onStart={start} busy={busy} error={error} />}
         {screen === "work" && stage === 3 && (
           <section className="hx-scene hx-intro" role="status">
             <div className="hx-stage">
-              <Check aria-hidden="true" />
-              <div className="hx-caption">Entrevista completa</div>
+              <div className="hx-caption">Gracias, ya tengo tus respuestas.</div>
               <h1>Preparando tu diagnóstico</h1>
               <p>Estoy reuniendo lo que me contaste y las señales de tu negocio.</p>
             </div>
@@ -810,6 +819,7 @@ function App() {
             key={view.id + view.questions[index].id}
             session={voice}
             nextQuestion={view.questions[index + 1]}
+            store={view.context?.model === "store"}
             lastAnswer={
               index > 0 ? view.answers[view.questions[index - 1].id] : undefined
             }

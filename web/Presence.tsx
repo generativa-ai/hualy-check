@@ -1,11 +1,40 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Globe2, Pause, Play, Scan } from "lucide-react";
+import { ArrowUpRight, Check, Globe2, MessagesSquare, Pause, Play, Scan } from "lucide-react";
 import type { View } from "../supabase/functions/_shared/types";
 import "./presence.css";
 import { readInBrowser } from "./reader";
 import { Character } from "./Character";
 import MicrophoneButton from "./MicrophoneSetup";
 import type { ConversationAudio } from "./conversation";
+
+export function EvaluationSteps({ interview, manual, complete, dark }: {
+  interview: boolean;
+  manual: boolean;
+  complete: boolean;
+  dark: boolean;
+}) {
+  return (
+    <div className="hx-steps" data-dark={dark} role="status" aria-atomic="true">
+      <div className="hx-step" aria-current={!interview ? "step" : undefined}
+        data-done={interview || undefined}>
+        <i aria-hidden="true">{interview ? <Check /> : <Scan />}</i>
+        <div>
+          <small>{interview ? "Completado" : "Paso 1 de 2"}</small>
+          <strong>{manual ? "Tu negocio" : "Presencia online"}</strong>
+        </div>
+      </div>
+      <span className="hx-step-line" aria-hidden="true" />
+      <div className="hx-step" aria-current={interview && !complete ? "step" : undefined}
+        data-done={complete || undefined}>
+        <i aria-hidden="true">{complete ? <Check /> : <MessagesSquare />}</i>
+        <div>
+          <small>{complete ? "Completado" : interview ? "Paso 2 de 2" : "A continuación"}</small>
+          <strong>Entrevista</strong>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 type Scene = {
   kind: "web" | "social" | "review" | "cta";
@@ -279,6 +308,7 @@ export function Presence({
   children?: ReactNode;
 }) {
   const scenes = scenesFor(view);
+  const ready = Boolean(children);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -298,17 +328,17 @@ export function Presence({
     view,
     token,
     scene?.page,
-    paused ? undefined : scenes[(active + 1) % scenes.length]?.page,
+    paused || ready ? undefined : scenes[(active + 1) % scenes.length]?.page,
   );
   const preview = previews[scene?.page];
   useEffect(() => {
-    if (paused || scenes.length < 2 || !preview) return;
+    if (ready || paused || scenes.length < 2 || !preview) return;
     const timer = setTimeout(
       () => setIndex((active + 1) % scenes.length),
       6200,
     );
     return () => clearTimeout(timer);
-  }, [active, paused, scenes.length, preview]);
+  }, [active, paused, ready, scenes.length, preview]);
   const domain = view
     ? new URL(view.url).hostname.replace(/^www\./, "")
     : "Hualy Score";
@@ -330,15 +360,16 @@ export function Presence({
           <>
             <div className="hx-caption">
               <span className="hx-dot" />
-              {domain}
+              {!restoring && "En proceso · "}{domain}
             </div>
             <h1>
               {restoring
                 ? "Recuperando tu diagnóstico"
                 : view?.manual
                   ? "Preparando tu entrevista"
-                  : "Estoy revisando tu presencia digital"}
+                  : "Analizando tu presencia online"}
             </h1>
+            <p role="status" className="hx-status">{status}</p>
           </>
         )}
         <div className="hx-canvas" data-paused={paused || undefined}>
@@ -377,7 +408,7 @@ export function Presence({
                   {scene.kind === "web" && <span>{source?.description}</span>}
                 </div>
               )}
-              {!restoring && !view?.manual && (
+              {!ready && !restoring && !view?.manual && (
                 <div className="hx-scan" aria-hidden="true" />
               )}
             </div>
@@ -406,7 +437,7 @@ export function Presence({
               </a>
             </div>
           )}
-          {scene && (
+          {scene && (!ready || scenes.length > 1) && (
             <div className="hx-controls" aria-label="Escenas de la exploración">
               {scenes.map((s, i) => (
                 <button
@@ -419,7 +450,7 @@ export function Presence({
                   <i />
                 </button>
               ))}
-              <button
+              {!ready && <button
                 type="button"
                 onClick={() => setPaused(!paused)}
                 aria-label={
@@ -427,15 +458,10 @@ export function Presence({
                 }
               >
                 {paused ? <Play size={15} /> : <Pause size={15} />}
-              </button>
+              </button>}
             </div>
           )}
         </div>
-        {!children && (
-          <p role="status" className="hx-status">
-            {status}
-          </p>
-        )}
       </div>
       {children}
     </section>
@@ -461,12 +487,11 @@ export function InterviewIntro({
       <div className="hx-stage">
         <Character />
         <div className="hx-caption">
-          {view.context?.name || address(view.url)} · Entrevista
+          {view.context?.name || address(view.url)}
         </div>
         <h1>Cuéntame cómo vendes</h1>
         <p>
-          Sigamos el recorrido de un cliente, desde que te encuentra hasta que
-          compra. Puedes pedirme ejemplos en cualquier momento.
+          {view.manual ? "Gracias por contarme sobre tu negocio." : "Ya terminé de revisar tu sitio."} Ahora te haré {view.questions.length} preguntas. Puedes responder con tus palabras o pedirme un ejemplo.
         </p>
         {canRecord ? (
           <>
