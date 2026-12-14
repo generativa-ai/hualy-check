@@ -65,7 +65,7 @@ function checksFor(id: DimensionId, store: boolean): Check[] {
     },
     {
       label: "Canal con destino publicado",
-      keys: ["email", "phone", "whatsapp", "form"],
+      keys: ["email", "phone", "whatsapp", "form", "directLink"],
     },
   ];
 }

@@ -43,6 +43,10 @@ export type Snapshot = Digital & {
 };
 const sectors: [string, RegExp][] = [
   [
+    "Tecnología",
+    /software|saas|inteligencia artificial|automatizacion comercial|tecnologia/,
+  ],
+  [
     "Seguros",
     /\b(seguros?|aseguradoras?|aseguradores?|polizas?|insurance|correduria de seguros)\b/,
   ],
@@ -132,6 +136,7 @@ export function digitalReview(
   const signals: SourceSignal[] = [];
   const seen = (key: string) => pages.find((p) => p.signals[key]);
   for (const [key, label] of [
+    ["directLink", "Contacto directo"],
     ["value", "Beneficio"],
     ["cta", "Llamado a la acción"],
     ["testimony", "Referencias"],
@@ -147,7 +152,16 @@ export function digitalReview(
     ...new Set(
       pages
         .flatMap((p) => p.channels.map((t) => t.type))
-        .filter((t) => ["WhatsApp", "Correo", "Teléfono"].includes(t)),
+        .filter((t) =>
+          [
+            "WhatsApp",
+            "Correo",
+            "Teléfono",
+            "Agenda de citas",
+            "Telegram",
+            "Messenger",
+          ].includes(t),
+        ),
     ),
   ];
   for (const [key, name] of [
@@ -196,11 +210,13 @@ export function digitalReview(
   ];
   const prompt = seen("whatsapp")
     ? "Vi que ofreces WhatsApp. Revisemos cómo retomas la conversación con quienes todavía están comparando opciones."
-    : c.model === "store"
-      ? "Vi tu tienda. Revisemos cómo recuperas las compras que quedan a medias."
-      : seen("quote")
-        ? "Vi que se puede pedir una cotización. Revisemos cómo retomas el contacto cuando la propuesta queda sin respuesta."
-        : "Cuéntame qué pasa después de la primera consulta y te propondré acciones para cerrar más ventas.";
+    : seen("booking")
+      ? "Vi que se pueden agendar citas. Revisemos cómo conviertes una primera reunión en una venta."
+      : c.model === "store"
+        ? "Vi tu tienda. Revisemos cómo recuperas las compras que quedan a medias."
+        : seen("quote")
+          ? "Vi que se puede pedir una cotización. Revisemos cómo retomas el contacto cuando la propuesta queda sin respuesta."
+          : "Cuéntame qué pasa después de la primera consulta y te propondré acciones para cerrar más ventas.";
   return {
     domain,
     date: date.slice(0, 10),

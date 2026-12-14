@@ -94,13 +94,13 @@ export function extractPage(html: string, address: string): Page {
           if (/LocalBusiness|Organization/.test(type) && item?.name)
             set("identity", plain(item.name, 130));
           const rating = ratingText(item?.aggregateRating);
-          if (rating) set("rating",rating);
+          if (rating) set("rating", rating);
           const reviews = [item, ...[item?.review].flat()].slice(0, 8);
           for (const entry of reviews) {
             if (String(entry?.["@type"] || "").includes("Review")) {
-              set("reviewDate",publishedDate(entry.datePublished));
+              set("reviewDate", publishedDate(entry.datePublished));
               if (entry.replyFromBusiness?.text || entry.response?.text)
-                set("reply","Respuesta a una reseña publicada en el sitio");
+                set("reply", "Respuesta a una reseña publicada en el sitio");
             }
             if (!review && String(entry?.["@type"] || "").includes("Review"))
               review = plain(entry.reviewBody, 220);
@@ -283,6 +283,52 @@ export function extractPage(html: string, address: string): Page {
       channel("Teléfono", target.pathname);
     }
     if (!["https:", "http:"].includes(target.protocol)) return;
+    // These are public links only. Do not visit booking pages or save personal calendar identifiers.
+    if (
+      target.protocol === "https:" &&
+      !target.username &&
+      !target.password &&
+      !target.port
+    ) {
+      const host = target.hostname.replace(/^www\./, "");
+      const path = target.pathname;
+      const calendar =
+        ([
+          "outlook.office.com",
+          "outlook.office365.com",
+          "outlook.live.com",
+        ].includes(host) &&
+          /^\/(?:bookwithme\/user|book|owa\/calendar)\/[^/]+/i.test(path)) ||
+        ([
+          "calendly.com",
+          "cal.com",
+          "meetings.hubspot.com",
+          "calendar.app.google",
+        ].includes(host) &&
+          /^\/[a-zA-Z0-9_-]+/.test(path) &&
+          /agend|demo|reserv|cita|cotiz|reunion|schedule|book|habla/.test(
+            label,
+          )) ||
+        (host === "calendar.google.com" &&
+          /\/appointments\/schedules\/[^/]+/.test(path));
+      const messaging =
+        (["m.me", "t.me"].includes(host) &&
+          /^\/[a-zA-Z0-9_]{3,}\/?$/.test(path) &&
+          !/^\/(share|joinchat|proxy)/i.test(path)) ||
+        (host === "messenger.com" && /^\/t\/[^/]+/.test(path));
+      if (calendar || messaging) {
+        const name = calendar
+          ? "Agenda de citas"
+          : host === "t.me"
+            ? "Telegram"
+            : "Messenger";
+        set("contact", name + " visible en el sitio");
+        set("directLink", name + " con destino en " + host);
+        set("cta", raw || name);
+        if (calendar) set("booking", "Reserva de cita publicada");
+        channel(name, host);
+      }
+    }
     if (socialHosts.test(target.hostname)) {
       channel("Red social", target.origin + target.pathname);
       set("social", "Enlace a " + target.hostname);

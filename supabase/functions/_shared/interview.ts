@@ -16,7 +16,7 @@ export function detectedModel(pages: Page[], manual: Manual | null): Model {
   const any = (s: string) => pages.some((p) => !!p.signals[s]);
   if (any("cart") && any("quote")) return "mixed";
   if (any("cart")) return "store";
-  if (any("quote") || any("form") || any("whatsapp")) return "leads";
+  if (any("quote") || any("form") || any("whatsapp") || any("directLink")) return "leads";
   return "unknown";
 }
 export function baseContext(

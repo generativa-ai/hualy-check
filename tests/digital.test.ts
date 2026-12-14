@@ -120,3 +120,38 @@ test("se distingue entre reseña, respuesta publicada, actividad enlazada y acce
   ])
     assert.equal(socialUrl(url), undefined);
 });
+test("las agendas y la mensajería directas permiten evaluar el contacto sin divulgar identificadores", () => {
+  for (const [dest, name] of [
+    [
+      "https://outlook.office.com/bookwithme/user/private@example.com?x=1",
+      "Agenda de citas",
+    ],
+    ["https://calendly.com/private/demo", "Agenda de citas"],
+    ["https://m.me/private", "Messenger"],
+    ["https://t.me/private", "Telegram"],
+  ]) {
+    const page = extractPage(
+      html
+        .replace("https://wa.me/5555555", dest)
+        .replace("Cotiza por WhatsApp", "Agenda una demo"),
+      p.url,
+    );
+    const review = digitalReview(
+      [page],
+      baseContext([page], null, page.url),
+      "2026-12-14",
+    );
+    assert.ok(page.signals.directLink);
+    assert.equal(page.channels[0].type, name);
+    assert.doesNotMatch(page.channels[0].value, /private/);
+    assert.equal(review.dimensions[2].score, 75);
+  }
+  const spoof = extractPage(
+    html.replace(
+      "https://wa.me/5555555",
+      "https://calendly.com.example.org/private/demo",
+    ),
+    p.url,
+  );
+  assert.equal(spoof.signals.directLink, undefined);
+});
