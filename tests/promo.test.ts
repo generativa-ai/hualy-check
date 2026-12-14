@@ -56,30 +56,31 @@ test("la configuración comercial omite el destino anterior", async () => {
   assert.deepEqual(Object.keys(await res.json()).sort(), ["infoUrl", "terms"]);
 });
 
-test("envía un aviso a hey@hualy.ai después de guardar teléfono y formulario, con reintento sin duplicar", async (t) => {
+test("Brevo recibe un aviso para hey@hualy.ai después de guardar el formulario", async (t) => {
   const normalized = { ...lead, whatsapp: "+50370123456" };
-  let attempts = 0;
-  let pendingKey = "";
+  let saved = false;
+  let sent = 0;
   t.mock.method(globalThis, "fetch", async (url: URL | string, init: RequestInit) => {
+    const destination = new URL(url);
     const body = JSON.parse(String(init.body));
-    if (new URL(url).hostname === "example.supabase.co")
+    if (destination.hostname === "example.supabase.co") {
+      saved = true;
       return Response.json({ ok: true, lead: normalized });
-    assert.equal(new URL(url).href, "https://api.resend.com/emails");
-    assert.deepEqual(body.to, ["hey@hualy.ai"]);
-    assert.equal(body.reply_to, lead.email);
-    assert.match(body.text, /\+50370123456/);
-    const key = new Headers(init.headers).get("idempotency-key");
-    assert.ok(key);
-    if (++attempts === 1) {
-      pendingKey = key;
-      return new Response(null, { status: 502 });
     }
-    assert.equal(key, pendingKey);
-    return Response.json({ id: "mail-qa" });
+    assert.ok(saved);
+    assert.equal(destination.href, "https://api.brevo.com/v3/smtp/email");
+    assert.equal(new Headers(init.headers).get("api-key"), "qa");
+    assert.deepEqual(body.sender, { name: "Hualy Score", email: "score@example.invalid" });
+    assert.deepEqual(body.to, [{ email: "hey@hualy.ai" }]);
+    assert.deepEqual(body.replyTo, { email: lead.email });
+    assert.ok(body.textContent.includes("+50370123456"));
+    assert.match(body.subject, /Solicitud de descuento/);
+    sent++;
+    return Response.json({ messageId: "mail-qa" }, { status: 201 });
   });
   const result = await gateway(request(), {
-    ...env, HUALY_RESEND_API_KEY: "qa", HUALY_LEAD_FROM: "Hualy <score@example.invalid>",
+    ...env, BREVO_API_KEY: "qa", BREVO_FROM_EMAIL: "score@example.invalid",
   }, "qa", transport);
   assert.deepEqual(await result.json(), { ok: true });
-  assert.equal(attempts, 2);
+  assert.equal(sent, 1);
 });

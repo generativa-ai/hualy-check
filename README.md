@@ -43,7 +43,7 @@ Las evaluaciones, evidencia de páginas, respuestas, contexto y recomendaciones 
 
 Las empresas de seguros, bienes raíces y autos, y las que venden por leads, pueden solicitar el 50% de descuento del primer mes. El formulario solicita empresa, contacto, correo y teléfono internacional. Al guardar y descargar, el teléfono es opcional. La aplicación usa el país de la conexión cuando está disponible. Si falta, estima el prefijo con la zona horaria y el idioma del navegador. El prefijo se puede cambiar.
 
-Configura `HUALY_RESEND_API_KEY` como secreto y `HUALY_LEAD_FROM` con un remitente verificado en Resend. Tras guardar cada formulario, la aplicación envía los datos de contacto a `hey@hualy.ai`. Si el proveedor no acepta el envío, el contacto permanece en `hualy_leads` y se registra el error de entrega sin incluir datos personales.
+Configura `BREVO_API_KEY` como secreto y `BREVO_FROM_EMAIL` con un remitente verificado en Brevo. Tras guardar cada formulario, la aplicación envía los datos de contacto a `hey@hualy.ai`. Si el proveedor no acepta el envío, el contacto permanece en `hualy_leads` y se registra el error de entrega sin incluir datos personales.
 
 | Variable | Uso |
 | --- | --- |

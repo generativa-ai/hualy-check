@@ -1,5 +1,3 @@
-import { fingerprint } from "../supabase/functions/_shared/crypto";
-
 export type SavedLead = {
   name: string;
   company: string;
@@ -18,11 +16,11 @@ export async function emailLead({
 }) {
   const action = promotion ? "Solicitud de descuento" : "Diagnóstico guardado";
   const body = JSON.stringify({
-    from,
-    to: ["hey@hualy.ai"],
-    reply_to: lead.email,
+    sender: { name: "Hualy Score", email: from.trim() },
+    to: [{ email: "hey@hualy.ai" }],
+    replyTo: { email: lead.email },
     subject: "Hualy Score · " + action,
-    text: [
+    textContent: [
       action,
       "Empresa: " + lead.company,
       "Contacto: " + lead.name,
@@ -31,27 +29,18 @@ export async function emailLead({
       "Diagnóstico: " + id,
     ].join("\n"),
   });
-  const headers = {
-    authorization: "Bearer " + apiKey,
-    "content-type": "application/json",
-    "idempotency-key": "hualy-score/" + await fingerprint(body),
-  };
-  // Resend deduplicates retries if a prior request succeeded but timed out.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers,
-        body,
-        redirect: "error",
-        signal: AbortSignal.timeout(3500),
-      });
-      await response.body?.cancel();
-      if (response.ok) return true;
-      if (response.status < 500 && response.status !== 429) return false;
-    } catch {
-      // Retry once with the same idempotency key.
-    }
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": apiKey.trim(), "content-type": "application/json" },
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(3500),
+    });
+    await response.body?.cancel();
+    if (!response.ok) console.warn("hualy_lead_email_brevo", response.status);
+    return response.ok;
+  } catch {
+    return false;
   }
-  return false;
 }

@@ -19,8 +19,8 @@ export type Env = {
   HUALY_INFO_URL?: string;
   HUALY_OFFER_TERMS?: string;
   HUALY_LEAD_WEBHOOK_URL?: string;
-  HUALY_RESEND_API_KEY?: string;
-  HUALY_LEAD_FROM?: string;
+  BREVO_API_KEY?: string;
+  BREVO_FROM_EMAIL?: string;
 };
 class Problem extends Error {
   constructor(
@@ -346,10 +346,10 @@ export async function gateway(
           "No pudimos confirmar que la solicitud se guardó.",
         );
       const hook = httpsLink(env.HUALY_LEAD_WEBHOOK_URL);
-      if (saved.lead && env.HUALY_RESEND_API_KEY && env.HUALY_LEAD_FROM) {
+      if (saved.lead && env.BREVO_API_KEY && env.BREVO_FROM_EMAIL) {
         const delivered = await emailLead({
-          apiKey: env.HUALY_RESEND_API_KEY,
-          from: env.HUALY_LEAD_FROM,
+          apiKey: env.BREVO_API_KEY,
+          from: env.BREVO_FROM_EMAIL,
           id,
           lead: saved.lead,
           promotion: op === "promo",
