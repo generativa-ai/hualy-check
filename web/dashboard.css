@@ -1308,3 +1308,38 @@
   .hdb-match-reasons li { font-size: .93rem; }
   .hdb .hdb-match h2 { font-size: 1.35rem; }
 }
+
+.hdb .hdb-match-high {
+  color: #fff5fb;
+  border-color: #732854;
+  background: radial-gradient(ellipse at 92% 5%, #8c255d 0%, transparent 55%),
+    linear-gradient(145deg, #39192c, #28111f 65%);
+}
+.hdb-match-badge {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: #ffc5e4;
+  font-size: .83rem;
+  font-weight: 600;
+  margin-top: .6rem;
+}
+.hdb-match-high .hdb-match-reasons svg {
+  background: #63304e;
+  color: #ffc5e4;
+}
+.hdb .hdb-discount {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  color: #ffdaed;
+}
+.hdb-match-high .hdb-offer strong { color: #fff; }
+.hdb .hdb-match-high .hdb-offer .hdb-btn {
+  color: #23101e;
+  background: #ff87c4;
+  box-shadow: 0 .35rem 1rem #16081042;
+}
+.hdb .hdb-match-high .hdb-offer .hdb-btn:hover { background: #ffacd7; }
+.hdb .hdb-match-high .hdb-offer .hr-link { color: #ffdaed; }
+.hdb .hdb-match-high button:focus-visible { outline-color: #ffdaed; }

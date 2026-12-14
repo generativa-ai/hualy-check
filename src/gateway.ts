@@ -1,3 +1,4 @@
+import { emailLead } from "./leadEmail";
 import { pagePreview } from "./preview";
 import { browserEvidence, readEvidence, screenshotPreview } from "./dynamic";
 import {
@@ -18,6 +19,8 @@ export type Env = {
   HUALY_INFO_URL?: string;
   HUALY_OFFER_TERMS?: string;
   HUALY_LEAD_WEBHOOK_URL?: string;
+  HUALY_RESEND_API_KEY?: string;
+  HUALY_LEAD_FROM?: string;
 };
 class Problem extends Error {
   constructor(
@@ -88,13 +91,16 @@ export async function gateway(
   try {
     const url = new URL(req.url),
       op = url.pathname.replace(/^\/api\//, "");
-    if (op === "config" && req.method === "GET")
+    if (op === "config" && req.method === "GET") {
+      const country = (req as Request & { cf?: { country?: string } }).cf?.country;
       return json({
         terms:
           env.HUALY_OFFER_TERMS ||
           "50% sobre el primer mes con Hualy. El equipo confirmará la activación y las condiciones aplicables.",
-        infoUrl: httpsLink(env.HUALY_INFO_URL),
+        infoUrl: httpsLink(env.HUALY_INFO_URL) || "https://hualy.ai/",
+        ...(/^[A-Z]{2}$/.test(country || "") ? { country } : {}),
       });
+    }
     if (req.method !== "POST") throw new Problem(405, "Método no permitido.");
     const origin = req.headers.get("origin");
     if (origin && origin !== url.origin)
@@ -340,6 +346,18 @@ export async function gateway(
           "No pudimos confirmar que la solicitud se guardó.",
         );
       const hook = httpsLink(env.HUALY_LEAD_WEBHOOK_URL);
+      if (saved.lead && env.HUALY_RESEND_API_KEY && env.HUALY_LEAD_FROM) {
+        const delivered = await emailLead({
+          apiKey: env.HUALY_RESEND_API_KEY,
+          from: env.HUALY_LEAD_FROM,
+          id,
+          lead: saved.lead,
+          promotion: op === "promo",
+        });
+        if (!delivered) console.warn("hualy_lead_email_failed");
+      } else if (saved.lead && !hook) {
+        console.warn("hualy_lead_email_unconfigured");
+      }
       if (hook && b.lead) {
         try {
           const sent = await fetch(hook, {
@@ -348,10 +366,11 @@ export async function gateway(
             signal: AbortSignal.timeout(4000),
             headers: {
               "content-type": "application/json",
-              "idempotency-key": "hualy:" + id,
+              "idempotency-key": "hualy:" + id + ":" + op,
             },
             body: JSON.stringify({
               event: "diagnosis.saved",
+              promotion: op === "promo",
               id,
               lead: b.lead,
             }),

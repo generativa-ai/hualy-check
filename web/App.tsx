@@ -29,6 +29,7 @@ import VoiceQuestion from "./VoiceQuestion";
 import { interviewProgress } from "../supabase/functions/_shared/interview";
 import { nextInterviewStep } from "./interviewStep";
 import Landing from "./Landing";
+import { LeadPhone, leadPhone } from "./LeadPhone";
 import Dashboard from "./Dashboard";
 import Interview from "./Interview";
 import { BrandIcon, BrandLogo } from "./Brand";
@@ -54,7 +55,7 @@ type Summary = {
   coverage: number;
   dimensions: { label: string; score: number | null }[];
 };
-type Config = { terms: string; infoUrl: string };
+type Config = { terms: string; infoUrl: string; country?: string };
 const remembered = () => {
   try {
     return sessionStorage.getItem("hualy-session") || "";
@@ -231,6 +232,7 @@ function LeadForm({
   view,
   mode,
   terms,
+  country,
   busy,
   error,
   submit,
@@ -238,6 +240,7 @@ function LeadForm({
   view: View;
   mode: "promo" | "save";
   terms: string;
+  country?: string;
   busy: boolean;
   error: string;
   submit: (data: Record<string, unknown>) => void;
@@ -250,11 +253,18 @@ function LeadForm({
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const f = new FormData(event.currentTarget);
+    const phone = leadPhone(f);
+    if (phone === null) {
+      const input = event.currentTarget.elements.namedItem("phone") as HTMLInputElement;
+      input.setCustomValidity("Revisa el número o selecciona el país de tu teléfono.");
+      input.reportValidity();
+      return;
+    }
     submit({
       name: f.get("name"),
       company: f.get("company") || company,
       email: f.get("email"),
-      whatsapp: f.get("whatsapp") || "",
+      whatsapp: phone,
       consent: f.get("consent") === "on",
     });
   }
@@ -299,12 +309,7 @@ function LeadForm({
           />
         </label>
       )}
-      {mode === "save" && (
-        <label>
-          WhatsApp <small>(opcional)</small>
-          <input name="whatsapp" type="tel" autoComplete="tel" maxLength={32} />
-        </label>
-      )}
+      <LeadPhone country={country} required={mode === "promo"} />
       <label className="hs-check">
         <input type="checkbox" name="consent" />
         <span>
@@ -442,7 +447,7 @@ function App() {
   const [summary, setSummary] = useState<Summary | null>(null),
     [config, setConfig] = useState<Config>({
       terms: "50% de descuento durante el primer mes con Hualy.",
-      infoUrl: "",
+      infoUrl: "https://hualy.ai/",
     });
   const freshReport = useRef<View | null>(null);
   const auth = useRef(""),
@@ -965,6 +970,7 @@ function App() {
               mode={dialog}
               view={view}
               terms={config.terms}
+              country={config.country}
               busy={dialogBusy}
               error={dialogError}
               submit={(d) => void saveLead(d)}
@@ -1022,32 +1028,19 @@ function App() {
             <>
               <p>{view.report?.match.explanation}</p>
               <ul className="hs-offer-list">
-                {view.report?.match.reasons.map((r) => (
-                  <li key={r.need}>
-                    <strong>{r.need}</strong>
-                    <span>{r.feature}</span>
-                  </li>
-                ))}
+                <li><strong>Califica y asigna</strong><span>Identifica qué busca cada persona, detecta la intención de compra y pasa el contexto a tu equipo.</span></li>
+                <li><strong>Retoma conversaciones</strong><span>Programa seguimientos según el interés y la etapa de cada lead. Tu asesor ve cuándo intervenir.</span></li>
+                <li><strong>Optimiza la pauta</strong><span>Si conectas tus campañas, envía señales de leads calificados y ventas a Meta y Google.</span></li>
               </ul>
               {view.report?.match.level === "Alta" && (
                 <button className="hs-primary" onClick={() => open(promoDone ? "private" : "promo")}>
                   {promoDone ? "Ver mi solicitud" : "Solicitar el 50% de descuento"}
                 </button>
               )}
-              {config.infoUrl ? (
-                <a
-                  className="hs-secondary"
-                  href={config.infoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Conocer Hualy
-                </a>
-              ) : (
-                <button className="hs-secondary" onClick={() => open(null)}>
-                  Volver a mi diagnóstico
-                </button>
-              )}
+              <a className="hs-secondary" href={config.infoUrl || "https://hualy.ai/"}
+                target="_blank" rel="noopener noreferrer">
+                Ver sitio web <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
             </>
           )}
           {dialog === "privacy" && (

@@ -55,3 +55,31 @@ test("la configuración comercial omite el destino anterior", async () => {
   );
   assert.deepEqual(Object.keys(await res.json()).sort(), ["infoUrl", "terms"]);
 });
+
+test("envía un aviso a hey@hualy.ai después de guardar teléfono y formulario, con reintento sin duplicar", async (t) => {
+  const normalized = { ...lead, whatsapp: "+50370123456" };
+  let attempts = 0;
+  let pendingKey = "";
+  t.mock.method(globalThis, "fetch", async (url: URL | string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (new URL(url).hostname === "example.supabase.co")
+      return Response.json({ ok: true, lead: normalized });
+    assert.equal(new URL(url).href, "https://api.resend.com/emails");
+    assert.deepEqual(body.to, ["hey@hualy.ai"]);
+    assert.equal(body.reply_to, lead.email);
+    assert.match(body.text, /\+50370123456/);
+    const key = new Headers(init.headers).get("idempotency-key");
+    assert.ok(key);
+    if (++attempts === 1) {
+      pendingKey = key;
+      return new Response(null, { status: 502 });
+    }
+    assert.equal(key, pendingKey);
+    return Response.json({ id: "mail-qa" });
+  });
+  const result = await gateway(request(), {
+    ...env, HUALY_RESEND_API_KEY: "qa", HUALY_LEAD_FROM: "Hualy <score@example.invalid>",
+  }, "qa", transport);
+  assert.deepEqual(await result.json(), { ok: true });
+  assert.equal(attempts, 2);
+});

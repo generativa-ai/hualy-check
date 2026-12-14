@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
+  Gift,
+  Sparkles,
   BadgeCheck,
   Bookmark,
   Check,
@@ -398,16 +400,16 @@ function MatchCard({
   requested: boolean;
 }) {
   const high = match.level === "Alta";
-  const compatible = high || match.level === "Moderada";
   const benefits = matchBenefits(match, priority);
   return (
     <section className={"hdb-match" + (high ? " hdb-match-high" : "")}
       aria-label="Compatibilidad con Hualy">
       <div className="hdb-match-top">
         <div>
-          <BrandLogo product="Match" />
+          <BrandLogo product="Match" variant={high ? "inverse" : "color"} />
+          {high && <span className="hdb-match-badge"><Sparkles size={14} aria-hidden="true" /> Compatibilidad alta</span>}
           <h2>
-            {match.level === "Información insuficiente"
+            {high ? "Dale continuidad a tus leads" : match.level === "Información insuficiente"
               ? "Faltan datos"
               : "Compatibilidad " + match.level.toLowerCase()}
           </h2>
@@ -426,7 +428,9 @@ function MatchCard({
       ) : <p>{match.explanation}</p>}
       <div className="hdb-offer">
         {high && (
-          <p>{requested ? "Solicitud registrada" : <><strong>50% de descuento</strong> en tu primer mes</>}</p>
+          <p className="hdb-discount"><Gift size={18} aria-hidden="true" />
+            {requested ? "Solicitud registrada" : <span><strong>50% de descuento</strong> en tu primer mes</span>}
+          </p>
         )}
         {example ? (
           <button type="button" className="hdb-btn hdb-btn-primary" onClick={onEdit}>
@@ -440,11 +444,9 @@ function MatchCard({
                 <ArrowRight size={17} />
               </button>
             )}
-            {compatible && (
-              <button type="button" className="hr-link" onClick={onLearn}>
-                ¿Cómo me puede ayudar Hualy?
-              </button>
-            )}
+            <button type="button" className="hr-link" onClick={onLearn}>
+              Cómo funciona Hualy
+            </button>
           </>
         )}
       </div>

@@ -237,3 +237,28 @@ test("Match muestra hasta dos beneficios sustentados y da preferencia al área p
     {need:"Otro caso", feature:"Función específica"}
   ]}), ["Función específica"]);
 });
+
+test("la calificación, el seguimiento y Meta justifican Match alto con respuesta inmediata", () => {
+  const answers = {
+    source: "Redes sociales y recomendaciones",
+    volume: "Ciento cincuenta o doscientos",
+    response: "Es inmediato, tengo automatizado el chatbot",
+    follow: "Llamo o escribo por WhatsApp",
+    challenge: "El cliente compara precios con otros corredores",
+  };
+  const context = { ...baseContext([], null, lead.url), offer: "", model: "unknown" as const };
+  for (const industry of ["Seguros", "Bienes raíces", "Automotriz"]) {
+    const match = matchFor({ ...context, industry }, [], answers, null);
+    assert.equal(match.level, "Alta");
+    assert.match(matchBenefits(match).join(" "), /contacto.*Meta/);
+    assert.doesNotMatch(matchBenefits(match).join(" "), /instante/);
+  }
+  const c = { ...context, model: "leads" as const };
+  const report = buildReport([], c, answers, null);
+  const stored = { ...report, match: { level: "Moderada" as const, reasons: [], explanation: "Anterior" } };
+  const refreshed = currentReport({ report: stored, context: c, answers, pages: [], manual: null })!;
+  assert.equal(refreshed.match.level, "Alta");
+  assert.equal(refreshed.score, stored.score);
+  assert.deepEqual(refreshed.actions, stored.actions);
+  assert.equal(stored.match.level, "Moderada");
+});

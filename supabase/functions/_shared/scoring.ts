@@ -263,8 +263,8 @@ const matchFeatures = {
     benefit: "Prioriza las consultas con intención de compra.",
   },
   ads: {
-    feature: "Hualy puede devolver señales de intención a las plataformas publicitarias.",
-    benefit: "Envía señales de intención a tus campañas.",
+    feature: "Hualy puede enviar señales de leads calificados y ventas a Meta y Google si conectas tus campañas.",
+    benefit: "Envía señales de leads calificados y ventas a Meta y Google.",
   },
 };
 
@@ -285,70 +285,60 @@ export function matchFor(
   a: Answers,
   manual: Manual | null,
 ): Match {
-  const wa =
-    pages.some((p) => p.signals.whatsapp) ||
+  const offer = fold([c.industry, c.offer, manual?.description].filter(Boolean).join(" "));
+  const sector = /\b(?:seguros?|aseguradoras?|polizas)\b/.test(offer)
+    ? "seguros"
+    : /\b(?:inmobiliari[ao]s?|bienes raices|venta de inmuebles|propiedades en venta)\b/.test(offer)
+      ? "bienes raíces"
+      : /\b(?:automotriz|automoviles|concesionari[ao]s?|venta de (?:autos|vehiculos)|vehiculos nuevos)\b/.test(offer)
+        || /^(?:autos?|vehiculos?|venta de autos)$/.test(fold(c.industry).trim())
+        ? "autos"
+        : null;
+  const sales = c.model === "leads" || c.model === "mixed";
+  const store = c.model === "store";
+  const wa = pages.some((p) => p.signals.whatsapp) ||
     /whatsapp/i.test(manual?.channels || "");
-  const sales = c.model === "leads" || c.model === "mixed",
-    store = c.model === "store";
-  const vol = volumeBand(a.volume),
-    delay = responseBand(a.response),
-    follow = followBand(a.follow);
-  const difficulty = fold(a.challenge || ""),
-    ads = /publicidad|anuncios|ads\b|pauta/.test(fold(a.source || ""));
+  const vol = volumeBand(a.volume);
+  const delay = responseBand(a.response);
+  const follow = followBand(a.follow);
+  const difficulty = fold(a.challenge || "");
+  const ads = /publicidad|anuncios|ads\b|pauta/.test(fold(a.source || ""));
+  const qualified = Boolean(sector || sales);
   const reasons: Match["reasons"] = [];
-  if (wa && (sales || (vol ?? 0) >= 1))
-    reasons.push({
-      need: "La atención comercial incluye WhatsApp.",
-      feature: matchFeatures.whatsapp.feature,
-    });
+  const add = (key: keyof typeof matchFeatures, need: string) => {
+    reasons.push({ need, feature: matchFeatures[key].feature });
+  };
+  if (qualified) {
+    const business = sector ? "Tu negocio opera en " + sector + "." : "Tu negocio vende a partir de consultas, cotizaciones o leads.";
+    add("follow", follow !== null && follow < 70
+      ? "Hay oportunidades para ordenar el seguimiento."
+      : business);
+    add("ads", ads
+      ? "La publicidad digital es una fuente de oportunidades para tu negocio."
+      : "Si haces campañas, puedes aprovechar el resultado de tus conversaciones y ventas.");
+    add("meetings", /calific|agend|reunion/.test(difficulty)
+      ? "Identificaste la calificación o la agenda como prioridad."
+      : "Tu equipo puede usar la intención de compra para priorizar las consultas.");
+  }
+  if (wa && (qualified || (vol ?? 0) >= 1))
+    add("whatsapp", "La atención comercial incluye WhatsApp.");
   if (delay !== null && delay < 70)
-    reasons.push({
-      need:
-        "La primera respuesta declarada es «" + plain(a.response, 95) + "».",
-      feature: matchFeatures.response.feature,
-    });
-  if (follow !== null && follow < 70)
-    reasons.push({
-      need: "El proceso declarado es «" + plain(a.follow, 95) + "».",
-      feature: matchFeatures.follow.feature,
-    });
-  if (/calific|agend|reunion/.test(difficulty))
-    reasons.push({
-      need: "Tu prioridad es «" + plain(a.challenge, 95) + "».",
-      feature: matchFeatures.meetings.feature,
-    });
-  if ((vol ?? 0) >= 2 && sales)
-    reasons.push({
-      need: "Atiendes un volumen declarado de «" + plain(a.volume, 70) + "».",
-      feature: matchFeatures.volume.feature,
-    });
-  if (ads && sales)
-    reasons.push({
-      need: "Declaraste que la publicidad digital es tu fuente principal.",
-      feature: matchFeatures.ads.feature,
-    });
-  const level =
-    sales &&
-    reasons.length >= 2 &&
-    (wa || (vol ?? 0) >= 2 || /calific|agend/.test(difficulty))
-      ? "Alta"
-      : store && !sales && !wa
-        ? "Baja"
-        : reasons.length && (sales || wa || reasons.length >= 2)
-          ? "Moderada"
-          : store
-            ? "Baja"
-            : sales && vol !== null
-              ? "Baja"
-              : "Información insuficiente";
+    add("response", "Hay oportunidad de mejorar el tiempo de la primera respuesta.");
+  if (!qualified && follow !== null && follow < 70)
+    add("follow", "Hay oportunidades para ordenar el seguimiento.");
+  if (!qualified && /calific|agend|reunion/.test(difficulty))
+    add("meetings", "Identificaste la calificación o la agenda como prioridad.");
+  const level = qualified ? "Alta"
+    : store && !wa ? "Baja"
+    : reasons.length && (wa || reasons.length >= 2) ? "Moderada"
+    : store ? "Baja" : "Información insuficiente";
   return {
     level,
-    reasons: reasons.slice(0, 4),
+    reasons: reasons.slice(0, qualified ? 5 : 4),
     explanation:
       level === "Alta"
-        ? "Las señales de atención y seguimiento de " +
-          c.name +
-          " coinciden con funciones concretas de Hualy."
+        ? (sector ? "En " + sector : "En un proceso de venta por leads") +
+          ", Hualy puede calificar las consultas, dar continuidad a cada oportunidad y usar los resultados de venta para optimizar campañas."
         : level === "Moderada"
           ? "Hualy puede complementar parte del proceso de " +
             c.name +
@@ -567,10 +557,18 @@ export function buildReport(
 // Keep the original answers and personalized actions for unrelated areas.
 export function currentReport(row: Pick<Row, "report" | "context" | "pages" | "answers" | "manual">) {
   const {report, context, answers, pages, manual} = row;
-  if (!report || !context ||
-      report.dimensions.find(d => d.id === "response")?.score !== null ||
-      !known(answers.response) || responseBand(answers.response) === null)
-    return report;
+  if (!report || !context) return report;
+  if (report.dimensions.find(d => d.id === "response")?.score !== null ||
+      !known(answers.response) || responseBand(answers.response) === null) {
+    const match = matchFor(context, pages, answers, manual);
+    const previous = report.match;
+    if (previous && previous.level === match.level && previous.explanation === match.explanation &&
+      previous.reasons.length === match.reasons.length &&
+      previous.reasons.every((reason, i) =>
+        reason.feature === match.reasons[i].feature && reason.need === match.reasons[i].need))
+      return report;
+    return { ...report, match };
+  }
   const revised = buildReport(pages, context, answers, manual);
   if (report.ai) {
     revised.actions = revised.actions.map((action, i) =>

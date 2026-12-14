@@ -41,7 +41,9 @@ Hualy Match se calcula aparte, con señales del modelo de venta, WhatsApp, consu
 
 Las evaluaciones, evidencia de páginas, respuestas, contexto y recomendaciones se guardan en hualy_assessments. Los contactos se guardan en hualy_leads. La casilla comercial comienza desmarcada y se guarda por separado. El formulario entrega un enlace privado y el plan descargable en texto. El resumen que decide compartir el usuario contiene únicamente el dominio, la clasificación, los puntajes y la cobertura.
 
-Las empresas con alta compatibilidad pueden solicitar el 50% de descuento del primer mes con un formulario de empresa, nombre de contacto y correo. Supabase guarda el contacto y el interés en una sola transacción. La aplicación confirma la recepción en pantalla. El equipo puede consultar `hualy_leads` y cruzar `assessment_id` con `hualy_assessments.id` para localizar las solicitudes con `promo_interest = true` y responder al correo facilitado.
+Las empresas de seguros, bienes raíces y autos, y las que venden por leads, pueden solicitar el 50% de descuento del primer mes. El formulario solicita empresa, contacto, correo y teléfono internacional. Al guardar y descargar, el teléfono es opcional. La aplicación usa el país de la conexión cuando está disponible y permite cambiar el prefijo.
+
+Configura `HUALY_RESEND_API_KEY` como secreto y `HUALY_LEAD_FROM` con un remitente verificado en Resend. Tras guardar cada formulario, la aplicación envía los datos de contacto a `hey@hualy.ai`. Si el proveedor no acepta el envío, el contacto permanece en `hualy_leads` y se registra el error de entrega sin incluir datos personales.
 
 | Variable | Uso |
 | --- | --- |

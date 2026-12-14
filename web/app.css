@@ -586,3 +586,29 @@ main {
     font-size: 1.06rem;
   }
 }
+
+.hs-phone {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.hs-phone legend {
+  padding: 0;
+  margin-bottom: .35rem;
+  font-weight: 600;
+}
+.hs-phone-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: .5rem;
+}
+.hs-phone-row select,
+.hs-phone-row input {
+  width: 100%;
+  min-width: 0;
+}
+.hs-offer-list li strong {
+  display: block;
+  margin-bottom: .15rem;
+}

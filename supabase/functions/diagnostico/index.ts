@@ -516,29 +516,38 @@ Deno.serve(async (req) => {
       });
     }
     if (b.op === "promo") {
-      if (r.report?.match.level !== "Alta")
-        stop(422, "La promoción corresponde a compatibilidad alta.");
-      const result = await db("rpc/hualy_request_promo", "POST", {
-        p_assessment: r.id,
-        p_lead: b.lead === undefined ? null : validateLead(b.lead, r.id),
-      });
-      if (result === "lead_required")
-        stop(422, "Guarda tus datos para solicitar la promoción.");
-      if (result !== "saved")
-        stop(
-          409,
-          "El diagnóstico cambió. Actualízalo para solicitar la promoción.",
-        );
-      return response({ ok: true });
+      const lead = b.lead === undefined ? null : validateLead(b.lead, r.id);
+      const { row, ticket } = await lease(r);
+      try {
+        const report = currentReport(row);
+        if (report?.match.level !== "Alta")
+          return stop(422, "La promoción corresponde a compatibilidad alta.");
+        // The existing RPC checks the stored match. Bring older reports up to
+        // date under the same lease used for changes to interview answers.
+        if (row.report?.match.level !== "Alta")
+          await update(r.id, { report }, withLease(ticket));
+        const result = await db("rpc/hualy_request_promo", "POST", {
+          p_assessment: r.id,
+          p_lead: lead,
+        });
+        if (result === "lead_required")
+          return stop(422, "Guarda tus datos para solicitar la promoción.");
+        if (result !== "saved")
+          return stop(409, "El diagnóstico cambió. Actualízalo para solicitar la promoción.");
+      } finally {
+        await update(r.id, release, withLease(ticket));
+      }
+      return response({ ok: true, lead });
     }
     if (b.op === "save") {
+      const lead = validateLead(b.lead, r.id);
       await db(
         "hualy_leads?on_conflict=assessment_id",
         "POST",
-        validateLead(b.lead, r.id),
+        lead.whatsapp ? lead : Object.fromEntries(Object.entries(lead).filter(([key]) => key !== "whatsapp")),
         "resolution=merge-duplicates,return=minimal",
       );
-      return response({ ok: true });
+      return response({ ok: true, lead });
     }
     return response({ error: "Acción desconocida." }, 404);
   } catch (e) {
@@ -575,7 +584,7 @@ function validateLead(lead: Payload["lead"], assessmentId: string) {
     (!/^\+?[\d\s().-]{6,32}$/.test(whatsapp) ||
       whatsapp.replace(/\D/g, "").length < 6)
   )
-    return stop(422, "Revisa el número de WhatsApp.");
+    return stop(422, "Revisa el número de teléfono.");
 
   return {
     assessment_id: assessmentId,
