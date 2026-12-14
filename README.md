@@ -1,6 +1,6 @@
 # Hualy Score
 
-Evaluador de preparación comercial en español. Lee un máximo de cinco páginas, entrevista a la empresa y entrega un diagnóstico sin registro. El formulario de captación aparece después del resultado. El ejemplo de Estudio Nopal es ficticio y se identifica en la interfaz.
+Evaluador de preparación comercial en español. Lee hasta cinco páginas del sitio, entrega el cuadrante digital y ofrece una entrevista opcional para profundizar en la capacidad comercial. Ambos pasos funcionan sin registro. El formulario de captación aparece después del resultado. El ejemplo de Estudio Nopal es ficticio y se identifica en la interfaz.
 
 ## Ejecución
 
@@ -27,7 +27,7 @@ El build genera el frontend React, el servidor local y el Worker ESM de Sites. L
 2. Genera un valor aleatorio de 32 bytes codificado en hexadecimal para HUALY_GATEWAY_TOKEN. Guarda su resumen SHA-256 hexadecimal en la fila id=1 de public.hualy_gateway. El original pertenece al entorno privado del servidor web.
 3. Configura SUPABASE_URL y HUALY_GATEWAY_TOKEN en el servidor. Configura OPENAI_API_KEY como secreto nativo de la Edge Function. OPENAI_MODEL permite cambiar el modelo compatible con Responses y salidas estructuradas. La función usa gpt-4.1-mini por defecto.
 4. El despliegue de la presentación usa la alternativa HUALY_AI_ENVELOPE. El script scripts/seal-config.mjs cifra la clave local con AES‑GCM. El valor cifrado y el secreto de la pasarela se inyectan desde el entorno de hosting. La función abre el valor después de autenticar la solicitud. Rotar el secreto de la pasarela requiere regenerar el valor cifrado.
-5. La conexión a Postgres usa los secretos de servicio del runtime de Supabase. La aplicación de navegador solo llama a rutas de su propio origen. Las cuatro tablas tienen RLS y se restringen al rol de servicio.
+5. La conexión a Postgres usa los secretos de servicio del runtime de Supabase. La aplicación de navegador solo llama a rutas de su propio origen. Las tablas tienen RLS y se restringen al rol de servicio.
 
 ## Criterios del diagnóstico
 
@@ -61,7 +61,17 @@ node --env-file=.env.local --import tsx scripts/check-live.mjs
 
 Se puede pasar la URL de un despliegue como argumento. La prueba crea dos evaluaciones privadas en el proyecto conectado, usa OpenAI y comprueba la recuperación y la proyección compartible. El rastreador realiza únicamente lecturas de páginas. En el servidor local fija la conexión a una IP pública validada y verifica el nombre TLS. En Sites combina comprobación DNS y el acceso de Workers a Internet público. Cada redirección se valida y se excluyen rutas de cuenta, pago y mutaciones de carrito.
 
-La consulta de reseñas externas, la exportación PDF y el historial multiusuario quedan fuera de esta primera versión.
+## Cuadrante y comparación
+
+La migración de la base de datos digital y la función diagnostico preceden a la publicación del servidor. No hacen falta secretos adicionales. En el primer paso, claridad y confianza forman el eje vertical. Conversión y contacto forman el horizontal. Cada eje promedia sus dos áreas. El umbral alto es de 65 puntos. El indicador digital es la media de las cuatro áreas con el mismo peso. Una dimensión sin datos deja el resultado parcial y sin posición. El diagnóstico final conserva su ponderación original y compara el indicador digital con la media declarada de respuesta y seguimiento cuando ambas se pueden puntuar.
+
+Los sitios comparables son dominios únicos del mismo sector y modelo comercial. Se excluye el dominio evaluado. Se consideran hasta 1.000 sitios de los últimos 180 días de la misma versión de rúbrica y el gráfico muestra hasta 300 posiciones. Se requieren 30 sitios, primero en el país inferido por el dominio territorial y luego en la muestra internacional. El porcentaje solo cuenta sitios con menor puntuación. La muestra no se ajusta por tamaño ni representa a todo el mercado. El cálculo queda guardado con la evaluación para que la tarjeta siga siendo estable.
+
+La base inicial se obtuvo mediante lecturas públicas con el mismo extractor y revisión de sector. Para ampliar la muestra se puede ejecutar `node --import tsx scripts/benchmark.mjs dominios.txt` con un dominio comercial por línea. Revisar sector, identidad y modelo, eliminar registros con áreas pendientes y usar `coordinates` sobre el arreglo `web` antes de importar los valores agregados. Las nuevas evaluaciones de portadas verificables desde servidor actualizan la referencia del dominio. No se guardan contactos ni respuestas en esa tabla.
+
+Las reseñas, fechas y respuestas estructuradas del sitio, la ficha pública por dominio de Trustpilot y hasta tres perfiles sociales enlazados son contexto complementario. Se ignoran accesos restringidos, respuestas sin evidencia interpretable o lecturas que exceden el plazo. No se utiliza una API de Google Business Profile ni se infiere actividad por la sola existencia de un enlace.
+
+La descarga privada de PNG y PDF no publica datos. Solo crear enlace público habilita `/q/<uuid>` y su imagen social. La tarjeta proyecta únicamente el dominio, fecha, perfil, áreas agregadas, muestra y comparación. Las redes abren el editor del usuario. La consulta `scripts/funnel.sql` agrupa por día descargas, intención de compartir, inicios referidos, entrevistas, diagnósticos y leads. Las aperturas del editor no prueban que se haya publicado. Las acciones se deduplican por evaluación.
 
 ## Entrevista por voz
 
@@ -69,6 +79,6 @@ Configura `ELEVENLABS_API_KEY` en los secretos de la función de Supabase con pe
 
 ## Recorrido visual y conversación
 
-El recorrido muestra una vista estática del HTML de cada página consultada. La ruta privada `/api/preview` recibe el índice de la fuente y comprueba la evaluación antes de volver a leerla. Incorpora una selección limitada de estilos, imágenes y fuentes HTTPS del mismo sitio. No ejecuta scripts ni envía formularios. Si el diseño depende de JavaScript o recursos externos, la vista puede variar. Si no se consigue una vista utilizable, se identifica la imagen o el texto publicado. Las escenas de redes señalan los enlaces de la empresa en la página consultada. No se leen publicaciones de otros sitios.
+El recorrido muestra una vista estática del HTML de cada página consultada. La ruta privada `/api/preview` recibe el índice de la fuente y comprueba la evaluación antes de volver a leerla. Incorpora una selección limitada de estilos, imágenes y fuentes HTTPS del mismo sitio. No ejecuta scripts ni envía formularios. Si el diseño depende de JavaScript o recursos externos, la vista puede variar. Si no se consigue una vista utilizable, se identifica la imagen o el texto publicado. Las escenas de redes señalan los enlaces de la empresa en la página consultada. El resultado distingue los enlaces de las publicaciones públicas verificadas.
 
-La entrevista escrita admite respuestas libres, sugerencias, repetición y aclaraciones sin avanzar al siguiente tema. Las aclaraciones se muestran durante el chat y no se incluyen en el diagnóstico. La voz y el texto comparten la lógica de preguntas y seguimiento. Para habilitar las aclaraciones personalizadas por escrito y las nuevas transiciones hay que desplegar la función `diagnostico` junto con el servidor y el cliente. No se requieren migraciones.
+La entrevista escrita admite respuestas libres, sugerencias, repetición y aclaraciones sin avanzar al siguiente tema. Las aclaraciones se muestran durante el chat y no se incluyen en el diagnóstico. La voz y el texto comparten la lógica de preguntas y seguimiento. Para habilitar las aclaraciones personalizadas por escrito y las nuevas transiciones hay que desplegar la función `diagnostico` junto con el servidor y el cliente. El cuadrante requiere la migración digital.

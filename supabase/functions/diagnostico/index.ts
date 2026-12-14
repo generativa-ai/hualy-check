@@ -1,3 +1,11 @@
+import {
+  digitalReview,
+  card,
+  compare,
+  narration,
+  type SourceSignal,
+  type Peer,
+} from "../_shared/digital.ts";
 import { interviewAudio } from "../_shared/voice.ts";
 import {
   answerIds,
@@ -16,8 +24,16 @@ import {
   rememberTurn,
   answerInterviewInquiry,
 } from "../_shared/ai.ts";
-import { anticipatedPrompt, conversationalPrompt, interviewProgress } from "../_shared/interview.ts";
-import { buildReport, currentReport, reportSpeech } from "../_shared/scoring.ts";
+import {
+  anticipatedPrompt,
+  conversationalPrompt,
+  interviewProgress,
+} from "../_shared/interview.ts";
+import {
+  buildReport,
+  currentReport,
+  reportSpeech,
+} from "../_shared/scoring.ts";
 
 declare const Deno: {
   env: { get: (key: string) => string | undefined };
@@ -55,6 +71,9 @@ type Payload = {
   answers?: Answers;
   voice?: boolean;
   share?: string;
+  referral?: string;
+  event?: string;
+  signals?: SourceSignal[];
   lead?: {
     name?: string;
     email?: string;
@@ -117,6 +136,71 @@ async function db(
   }
   const data = await r.text();
   return data ? JSON.parse(data) : null;
+}
+async function snapshot(
+  r: Row,
+  context: NonNullable<Row["context"]>,
+  record = false,
+) {
+  const digital = digitalReview(
+    r.pages,
+    context,
+    r.created_at,
+    r.pages[0].publicSignals,
+  );
+
+  const model = context.model;
+  if (
+    digital.score !== null &&
+    model !== "unknown" &&
+    digital.sector !== "Sin sector confirmado"
+  ) {
+    try {
+      const since = new Date(Date.now() - 180 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const peers: Peer[] = await db(
+        "hualy_benchmarks?version=eq.1&sector=eq." +
+          encodeURIComponent(digital.sector) +
+          "&model=eq." +
+          model +
+          "&observed=gte." +
+          since +
+          "&order=observed.desc,host.asc&limit=1000",
+      );
+      digital.comparison = compare(digital, model, peers);
+      // Only server-read homepages enter the pool. Never store declared data or URL parameters.
+      const entry = new URL(r.url);
+      if (
+        record &&
+        entry.pathname === "/" &&
+        !entry.search &&
+        r.pages.every(
+          (p) => p.reading !== "browser" && p.reading !== "metadata",
+        )
+      ) {
+        const {
+          domain: host,
+          date: observed,
+          sector,
+          country,
+          x,
+          y,
+          score,
+        } = digital;
+        await db(
+          "hualy_benchmarks",
+          "POST",
+          { host, observed, sector, country, x, y, score, model, version: 1 },
+          "resolution=merge-duplicates,return=minimal",
+        );
+      }
+    } catch {
+      console.warn("hualy_benchmark_unavailable");
+    }
+  }
+
+  return digital;
 }
 async function throttle(bucket: string, max: number, seconds: number) {
   if (
@@ -242,12 +326,32 @@ Deno.serve(async (req) => {
       await throttle("start:" + ip, 24, 3600);
       await throttle("start:all", 160, 86400);
       const token = randomToken();
+      const referral =
+        uuid.test(b.referral || "") &&
+        (
+          await db(
+            "hualy_assessments?digital_share=eq." +
+              b.referral +
+              "&select=digital_share",
+          )
+        )[0]?.digital_share;
       const rows = await db("hualy_assessments", "POST", {
         owner_hash: await fingerprint(token),
         url: plain(b.url, 1500),
         phase: "new",
+        referral: referral || null,
       });
       return response({ view: publicView(rows[0]), token }, 201);
+    }
+    if (b.op === "digital-public") {
+      if (!uuid.test(b.share || "")) return stop(404, "Tarjeta no encontrada.");
+      const row = (
+        await db(
+          "hualy_assessments?digital_share=eq." + b.share + "&select=digital",
+        )
+      )[0];
+      if (!row?.digital) return stop(404, "Tarjeta no encontrada.");
+      return response(card(row.digital));
     }
     if (b.op === "shared") {
       if (!uuid.test(b.share || "")) stop(404, "Resumen no encontrado.");
@@ -271,8 +375,45 @@ Deno.serve(async (req) => {
       });
     }
     const r = await own(b);
+    if (b.op === "digital-share" || b.op === "digital-event") {
+      if (!r.digital) return stop(409, "Todavía no hay un resultado digital.");
+      if (b.op === "digital-event") {
+        if (
+          ![
+            "linkedin",
+            "x",
+            "whatsapp",
+            "png",
+            "pdf",
+            "copy",
+            "interview",
+          ].includes(b.event || "")
+        )
+          return stop(422, "Evento desconocido.");
+        await db(
+          "hualy_events",
+          "POST",
+          { assessment_id: r.id, event: b.event },
+          "resolution=ignore-duplicates,return=minimal",
+        );
+        return response({ ok: true });
+      }
+      if (r.digital_share) return response({ share: r.digital_share });
+      const updated = await db(
+        "hualy_assessments?id=eq." +
+          r.id +
+          "&digital_share=is.null&select=digital_share",
+        "PATCH",
+        { digital_share: crypto.randomUUID() },
+      );
+      return response({
+        share: updated[0]?.digital_share || (await own(b)).digital_share,
+      });
+    }
     if (b.op === "speak" || b.op === "transcribe" || b.op === "inquiry") {
       phase(r, "interview", "done");
+      const digitalVoice =
+        b.op === "speak" && b.reply === "digital" && r.digital;
       const summary = b.op === "speak" && b.reply === "report";
       if (summary && (r.phase !== "done" || !r.report))
         return stop(409, "El informe aún no está listo.");
@@ -285,10 +426,17 @@ Deno.serve(async (req) => {
         if (!inquiry) return stop(422, "Falta la consulta.");
         await throttle("inquiry:" + r.id, 16, 3600);
         await throttle("inquiry:all", 1200, 86400);
-        const reply = await answerInterviewInquiry(question, inquiry, directInterview(r).answers, r.context, ai);
+        const reply = await answerInterviewInquiry(
+          question,
+          inquiry,
+          directInterview(r).answers,
+          r.context,
+          ai,
+        );
         return response({ reply });
       }
-      if (!summary && !question) return stop(422, "Pregunta desconocida.");
+      if (!summary && !digitalVoice && !question)
+        return stop(422, "Pregunta desconocida.");
       const key = Deno.env.get("ELEVENLABS_API_KEY");
       if (!key)
         return stop(
@@ -299,7 +447,11 @@ Deno.serve(async (req) => {
       // allowance for spoken prompts, clarifications and the final summary.
       await throttle(b.op + ":" + r.id, b.op === "transcribe" ? 36 : 18, 3600);
       await throttle("voice:all", 1800, 86400);
-      let spoken = summary ? reportSpeech(r.report!) : question!.title;
+      let spoken = digitalVoice
+        ? narration(digitalVoice)
+        : summary
+          ? reportSpeech(r.report!)
+          : question!.title;
       if (b.op === "speak" && b.reply === "next" && question) {
         // Select server-defined transitions only. Never synthesize a raw answer.
         const store = r.context?.model === "store";
@@ -313,7 +465,13 @@ Deno.serve(async (req) => {
       if (b.op === "speak" && b.reply === "inquiry" && question) {
         const inquiry = plain(b.inquiry, 350);
         if (!inquiry) return stop(422, "Falta la consulta.");
-        spoken = await answerInterviewInquiry(question, inquiry, directInterview(r).answers, r.context, ai);
+        spoken = await answerInterviewInquiry(
+          question,
+          inquiry,
+          directInterview(r).answers,
+          r.context,
+          ai,
+        );
       }
       const result = await interviewAudio(
         b.op,
@@ -328,6 +486,21 @@ Deno.serve(async (req) => {
       return result;
     }
     if (b.op === "get") {
+      if (
+        !r.digital &&
+        r.context &&
+        !r.manual &&
+        r.pages.length &&
+        ["interview", "done"].includes(r.phase)
+      ) {
+        const result = await snapshot(r, r.context);
+        const rows = await db(
+          "hualy_assessments?id=eq." + r.id + "&digital=is.null&select=digital",
+          "PATCH",
+          { digital: result },
+        );
+        r.digital = rows[0]?.digital || (await own(b)).digital;
+      }
       const saved = !!(
         await db(
           "hualy_leads?assessment_id=eq." + r.id + "&select=assessment_id",
@@ -343,7 +516,18 @@ Deno.serve(async (req) => {
       return response({
         lease: ticket,
         url: r.url,
-        partial: !home && ["metadata","pending"].includes(r.pages[0]?.reading || "") ? r.pages[0] : undefined,
+        home:
+          !home && r.pages[0]
+            ? {
+                url: r.pages[0].url,
+                brand: r.pages[0].brand,
+                channels: r.pages[0].channels,
+              }
+            : undefined,
+        partial:
+          !home && ["metadata", "pending"].includes(r.pages[0]?.reading || "")
+            ? r.pages[0]
+            : undefined,
         targets: home
           ? [r.url]
           : (r.pages[0]?.next || []).slice(0, 4).map((p) => p.url),
@@ -356,10 +540,15 @@ Deno.serve(async (req) => {
       phase(r, "new", "home");
       const supplied = (b.pages || []).slice(0, home ? 1 : 4);
       const pending = !home && r.pages[0]?.reading === "pending";
-      const enhanced = !home && (pending || r.pages[0]?.reading === "metadata") && b.renderedHome?.reading === "browser";
+      const enhanced =
+        !home &&
+        (pending || r.pages[0]?.reading === "metadata") &&
+        b.renderedHome?.reading === "browser";
       const unavailable = pending && !enhanced;
       const prior = enhanced ? [b.renderedHome!] : r.pages;
       const pages = unavailable ? [] : [...prior, ...supplied].slice(0, 5);
+      if (!home && pages.length && b.signals?.length)
+        pages[0].publicSignals = b.signals.slice(0, 10);
       const next = await update(
         r.id,
         {
@@ -367,7 +556,11 @@ Deno.serve(async (req) => {
           pages,
           missed: [
             ...(enhanced ? [] : r.missed),
-            ...(unavailable ? ["El sitio requiere JavaScript y no se pudo recuperar su contenido."] : []),
+            ...(unavailable
+              ? [
+                  "El sitio requiere JavaScript y no se pudo recuperar su contenido.",
+                ]
+              : []),
             ...(b.missed || []).slice(0, 4).map((v) => plain(v, 220)),
           ],
           phase: !pages.length ? "manual" : home ? "home" : "context",
@@ -424,6 +617,9 @@ Deno.serve(async (req) => {
             config,
           );
           patch = { ...result, phase: "interview" };
+          if (r.pages.length && !r.manual) {
+            patch.digital = await snapshot(r, result.context, true);
+          }
         } else {
           const current = await own(b);
           const answers = readAnswers(directInterview(current).answers, true);
@@ -451,10 +647,12 @@ Deno.serve(async (req) => {
       const changed = answerIds.filter(
         (id) => answers[id] && answers[id] !== progress.answers[id],
       );
-      if (!changed.length)
-        return response({ view: publicView(r) });
+      if (!changed.length) return response({ view: publicView(r) });
       const [id] = changed;
-      if (changed.length !== 1 || (!progress.answers[id] && id !== progress.pending))
+      if (
+        changed.length !== 1 ||
+        (!progress.answers[id] && id !== progress.pending)
+      )
         return stop(422, "Responde la pregunta actual antes de continuar.");
       if (answerIds.some((key) => progress.answers[key] && !answers[key]))
         return stop(409, "La entrevista cambió. Actualízala para continuar.");
@@ -471,7 +669,13 @@ Deno.serve(async (req) => {
           );
         const remembered = await rememberTurn(
           current.questions.map((q, index) =>
-            q.id === id ? { ...q, title: progress.questions[index].title, answeredFrom: undefined } : q,
+            q.id === id
+              ? {
+                  ...q,
+                  title: progress.questions[index].title,
+                  answeredFrom: undefined,
+                }
+              : q,
           ),
           current.answers,
           { ...current.answers, [id]: answers[id] },
@@ -533,7 +737,10 @@ Deno.serve(async (req) => {
         if (result === "lead_required")
           return stop(422, "Guarda tus datos para solicitar la promoción.");
         if (result !== "saved")
-          return stop(409, "El diagnóstico cambió. Actualízalo para solicitar la promoción.");
+          return stop(
+            409,
+            "El diagnóstico cambió. Actualízalo para solicitar la promoción.",
+          );
       } finally {
         await update(r.id, release, withLease(ticket));
       }
@@ -544,7 +751,11 @@ Deno.serve(async (req) => {
       await db(
         "hualy_leads?on_conflict=assessment_id",
         "POST",
-        lead.whatsapp ? lead : Object.fromEntries(Object.entries(lead).filter(([key]) => key !== "whatsapp")),
+        lead.whatsapp
+          ? lead
+          : Object.fromEntries(
+              Object.entries(lead).filter(([key]) => key !== "whatsapp"),
+            ),
         "resolution=merge-duplicates,return=minimal",
       );
       return response({ ok: true, lead });

@@ -350,7 +350,11 @@ export function Presence({
       : [
           "Abriendo la página principal…",
           "Buscando páginas y puntos de contacto…",
-          "Preparando la conversación…",
+          view?.channels.some(c=>c.type==="WhatsApp")
+            ? "Encontré WhatsApp. Ahora reviso qué tan fácil es dar el siguiente paso."
+            : view?.sources.some(s=>s.socials?.length)
+              ? "Encontré perfiles sociales. Estoy reuniendo las señales de confianza y contacto."
+              : "Estoy ubicando tu empresa en el cuadrante digital…",
         ][stage];
   if (children && !scenes.length) return children;
   return (

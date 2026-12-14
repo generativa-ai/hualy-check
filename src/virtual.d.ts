@@ -8,3 +8,6 @@ declare module "*.png" {
   const src: string;
   export default src;
 }
+declare module "virtual:hualy-art" {
+  export const art:{base:string;glyphs:Record<string,[number,string]>};
+}

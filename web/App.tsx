@@ -28,6 +28,8 @@ import MicrophoneButton from "./MicrophoneSetup";
 import VoiceQuestion from "./VoiceQuestion";
 import { interviewProgress } from "../supabase/functions/_shared/interview";
 import { nextInterviewStep } from "./interviewStep";
+import { DigitalResult } from "./Quadrant";
+import type { Digital } from "../supabase/functions/_shared/digital";
 import Landing from "./Landing";
 import { LeadPhone, leadPhone } from "./LeadPhone";
 import Dashboard from "./Dashboard";
@@ -41,13 +43,23 @@ type Screen =
   | "work"
   | "manual"
   | "intro"
+  | "digital"
+  | "card"
+  | "sample"
   | "interview"
   | "report"
   | "example"
   | "public"
   | "error";
 type DialogKind =
-  "save" | "promo" | "learn" | "share" | "private" | "privacy" | null;
+  | "digital"
+  | "save"
+  | "promo"
+  | "learn"
+  | "share"
+  | "private"
+  | "privacy"
+  | null;
 type Summary = {
   business: string;
   score: number | null;
@@ -91,8 +103,10 @@ async function api(op: string, payload: unknown = {}, auth = "") {
   return data;
 }
 function jump(hash: string) {
-  if (location.hash !== hash)
-    history.pushState(null, "", location.pathname + location.search + hash);
+  if (location.pathname.startsWith("/q/"))
+    document.title = "Hualy Score · Diagnóstico comercial";
+  if (location.hash !== hash || location.pathname !== "/")
+    history.pushState(null, "", "/" + hash);
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 function downloadReport(view: View) {
@@ -109,18 +123,28 @@ function downloadReport(view: View) {
     r.summary,
     "",
     "DIMENSIONES",
-    ...r.dimensions.flatMap(d => [
-      d.label + " · " + (d.score === null ? "Sin evaluar" : d.score + "/100") + " · Peso " + d.weight + "%",
+    ...r.dimensions.flatMap((d) => [
+      d.label +
+        " · " +
+        (d.score === null ? "Sin evaluar" : d.score + "/100") +
+        " · Peso " +
+        d.weight +
+        "%",
       d.why,
-      ...d.evidence.map(e => e.origin + " · " + e.text + (e.url ? " (" + e.url + ")" : "")),
-      ...d.strengths, ...d.issues, ...d.opportunities, "",
+      ...d.evidence.map(
+        (e) => e.origin + " · " + e.text + (e.url ? " (" + e.url + ")" : ""),
+      ),
+      ...d.strengths,
+      ...d.issues,
+      ...d.opportunities,
+      "",
     ]),
     "RECORRIDO DEL CLIENTE",
-    ...r.journey.map(j => j.label + " · " + j.status + " · " + j.detail),
+    ...r.journey.map((j) => j.label + " · " + j.status + " · " + j.detail),
     "",
     "HUALY MATCH · " + r.match.level,
     r.match.explanation,
-    ...r.match.reasons.map(item => item.need + " · " + item.feature),
+    ...r.match.reasons.map((item) => item.need + " · " + item.feature),
     "",
     "PLAN DE ACCIÓN",
     ...r.actions.flatMap((a) => [
@@ -192,9 +216,11 @@ function Modal({
 function LinkField({
   url,
   privateLink = false,
+  onCopy,
 }: {
   url: string;
   privateLink?: boolean;
+  onCopy?: () => void;
 }) {
   const [copied, setCopied] = useState(false),
     input = useRef<HTMLInputElement>(null);
@@ -202,6 +228,7 @@ function LinkField({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      onCopy?.();
     } catch {
       input.current?.focus();
       input.current?.select();
@@ -255,8 +282,12 @@ function LeadForm({
     const f = new FormData(event.currentTarget);
     const phone = leadPhone(f);
     if (phone === null) {
-      const input = event.currentTarget.elements.namedItem("phone") as HTMLInputElement;
-      input.setCustomValidity("Revisa el número o selecciona el país de tu teléfono.");
+      const input = event.currentTarget.elements.namedItem(
+        "phone",
+      ) as HTMLInputElement;
+      input.setCustomValidity(
+        "Revisa el número o selecciona el país de tu teléfono.",
+      );
       input.reportValidity();
       return;
     }
@@ -373,7 +404,12 @@ function ManualForm({
           información declarada. Las dimensiones sin evidencia quedarán
           pendientes.
         </p>
-        <button type="button" className="hs-secondary" disabled={busy} onClick={retry}>
+        <button
+          type="button"
+          className="hs-secondary"
+          disabled={busy}
+          onClick={retry}
+        >
           Volver a leer el sitio
         </button>
         {view.missed.length > 0 && (
@@ -432,6 +468,81 @@ function ManualForm({
     </section>
   );
 }
+function SocialLinks({
+  data,
+  url,
+  track,
+}: {
+  data: Digital;
+  url: string;
+  track: (e: string) => void;
+}) {
+  const message =
+    (data.score === null
+      ? "Analicé la presencia digital de " + data.domain
+      : data.domain +
+        " obtuvo " +
+        data.score +
+        "/100 en Hualy Score · " +
+        data.profile) + ". ¿Dónde está tu empresa? Pruébalo gratis.";
+  const [copied, setCopied] = useState(false);
+  const copy = useRef<HTMLParagraphElement>(null);
+  async function copyPost() {
+    try {
+      await navigator.clipboard.writeText(message + " " + url);
+      setCopied(true);
+      track("copy");
+    } catch {
+      if (copy.current) window.getSelection()?.selectAllChildren(copy.current);
+    }
+  }
+  const links = [
+    [
+      "LinkedIn",
+      "linkedin",
+      "https://www.linkedin.com/sharing/share-offsite/?url=" +
+        encodeURIComponent(url),
+    ],
+    [
+      "X",
+      "x",
+      "https://twitter.com/intent/tweet?" +
+        new URLSearchParams({ text: message, url }),
+    ],
+    [
+      "WhatsApp",
+      "whatsapp",
+      "https://wa.me/?text=" + encodeURIComponent(message + " " + url),
+    ],
+  ];
+  return (
+    <>
+      <img
+        className="hq-preview"
+        src={url + ".png"}
+        alt={"Tarjeta de " + data.domain}
+      />
+      <p ref={copy}>{message}</p>
+      <button className="hq-post" onClick={copyPost}>
+        {copied ? "Texto y enlace copiados" : "Copiar texto y enlace"}
+      </button>
+      <div className="hq-social">
+        {links.map(([title, id, href]) => (
+          <a
+            key={id}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => track(id)}
+          >
+            {title}
+          </a>
+        ))}
+      </div>
+      <LinkField url={url} onCopy={() => track("copy")} />
+    </>
+  );
+}
 function App() {
   const [screen, setScreen] = useState<Screen>("landing"),
     [view, setView] = useState<View | null>(null),
@@ -449,6 +560,11 @@ function App() {
       terms: "50% de descuento durante el primer mes con Hualy.",
       infoUrl: "https://hualy.ai/",
     });
+  const [card, setCard] = useState<Digital | null>(null);
+  const referral = useRef("");
+  function track(event: string) {
+    void api("digital-event", { event }, auth.current).catch(() => {});
+  }
   const freshReport = useRef<View | null>(null);
   const auth = useRef(""),
     serial = useRef(0),
@@ -475,7 +591,7 @@ function App() {
     progressing.current = false;
     setBusy(false);
     setError("");
-    setScreen("example");
+    setScreen("sample");
     jump("#ejemplo");
   }
   async function run(
@@ -512,9 +628,11 @@ function App() {
       const op =
         v.phase === "new" ? "home" : v.phase === "home" ? "more" : "context";
       setStage(op === "home" ? 0 : op === "more" ? 1 : 2);
-      const content = op === "more" && ["metadata", "pending"].includes(v.sources[0]?.reading || "")
-        ? await readInBrowser(v, false)
-        : undefined;
+      const content =
+        op === "more" &&
+        ["metadata", "pending"].includes(v.sources[0]?.reading || "")
+          ? await readInBrowser(v, false)
+          : undefined;
       if (serial.current !== n) return;
       v = (await api(op, { content }, key)).view;
     }
@@ -526,14 +644,21 @@ function App() {
       const pending = v.questions.findIndex((q) => !v.answers[q.id]);
       setIndex(pending >= 0 ? pending : v.questions.length - 1);
       setVoice(null);
-      setScreen(Object.keys(v.answers).length ? "interview" : "intro");
+      setScreen(
+        Object.keys(v.answers).length
+          ? "interview"
+          : v.digital
+            ? "digital"
+            : "intro",
+      );
     }
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function start(url: string) {
     void run(async (n) => {
-      const result = await api("start", { url });
+      const result = await api("start", { url, referral: referral.current });
       if (serial.current !== n) return;
+      referral.current = "";
       auth.current = result.view.id + "." + result.token;
       remember(auth.current);
       jump("#evaluacion");
@@ -580,7 +705,20 @@ function App() {
     setError("");
     setDialog(null);
     const hash = location.hash;
-    if (hash === "#ejemplo") showExample();
+    const publicId = location.pathname.match(/^\/q\/([a-f0-9-]{36})$/)?.[1];
+    if (publicId) {
+      referral.current = publicId;
+      void run(async (n) => {
+        setScreen("work");
+        setStage(-1);
+        const result = await api("digital-public", { share: publicId });
+        if (n === serial.current) {
+          setCard(result);
+          setScreen("card");
+        }
+      });
+    } else if (hash === "#ejemplo") showExample();
+    else if (hash === "#informe-ejemplo") setScreen("example");
     else if (hash.startsWith("#r=")) restore(hash.slice(3));
     else if (hash.startsWith("#s=")) loadShared(hash.slice(3));
     else if (hash === "#evaluacion") restore(remembered());
@@ -621,7 +759,8 @@ function App() {
       );
       if (serial.current !== n) return;
       const updated: View = result.view;
-      if (updated.id !== view.id) throw Error("La sesión de entrevista cambió.");
+      if (updated.id !== view.id)
+        throw Error("La sesión de entrevista cambió.");
       const pending = nextInterviewStep(updated, index);
       setView(updated);
       if (pending !== null) {
@@ -632,11 +771,7 @@ function App() {
       setStage(3);
       setScreen("work");
       try {
-        const final = await api(
-          "report",
-          {},
-          auth.current,
-        );
+        const final = await api("report", {}, auth.current);
         if (serial.current === n) {
           freshReport.current = final.view;
           setView(final.view);
@@ -687,7 +822,13 @@ function App() {
     setDialogBusy(true);
     setDialogError("");
     try {
-      const r = await api("share", {}, auth.current);
+      const r = await api(
+        dialog === "digital" ? "digital-share" : "share",
+        {},
+        auth.current,
+      );
+      if (dialog === "digital")
+        setView((v) => (v ? { ...v, digital_share: r.share } : v));
       setShare(r.share);
     } catch (e) {
       setDialogError(
@@ -699,8 +840,10 @@ function App() {
   }
   const startAgain = () => home(),
     isLanding = screen === "landing",
+    quadrant = ["card", "digital", "sample"].includes(screen),
     dark =
       isLanding ||
+      quadrant ||
       screen === "work" ||
       screen === "intro" ||
       (screen === "interview" && voice),
@@ -724,7 +867,9 @@ function App() {
               <BrandLogo variant="white" />
               <nav aria-label="Navegación principal" className="hl-nav">
                 <a href="#metodo">Cómo funciona</a>
-                <a href="#ejemplo">Ver ejemplo <ArrowUpRight size={16} /></a>
+                <a href="#ejemplo">
+                  Ver ejemplo <ArrowUpRight size={16} />
+                </a>
               </nav>
             </>
           ) : (
@@ -744,26 +889,78 @@ function App() {
         </div>
       </header>
       <main
-        className={isLanding ? "hs-main-landing" : undefined}
+        className={isLanding || quadrant ? "hs-main-landing" : undefined}
         id="contenido"
         tabIndex={-1}
       >
-        {((screen === "work" && stage >= 0) || screen === "intro" ||
-          screen === "manual" || screen === "interview") && (
+        {((screen === "work" && stage >= 0) ||
+          screen === "intro" ||
+          screen === "manual" ||
+          screen === "interview") && (
           <EvaluationSteps
-            interview={screen === "intro" || screen === "interview" || (screen === "work" && stage === 3)}
+            interview={
+              screen === "intro" ||
+              screen === "interview" ||
+              (screen === "work" && stage === 3)
+            }
             manual={screen === "manual" || !!view?.manual}
             complete={screen === "work" && stage === 3}
             dark={!!dark}
           />
         )}
         {isLanding && <Landing onStart={start} busy={busy} error={error} />}
+        {screen === "card" && card && (
+          <DigitalResult data={card} onTry={startAgain} />
+        )}
+        {screen === "sample" && example.digital && (
+          <DigitalResult
+            data={example.digital}
+            example
+            onTry={startAgain}
+            onReport={() => {
+              jump("#informe-ejemplo");
+              setScreen("example");
+            }}
+          />
+        )}
+        {screen === "digital" && view?.digital && (
+          <DigitalResult
+            data={view.digital}
+            owner={view.digital}
+            onReport={
+              view.phase === "done"
+                ? () => {
+                    setScreen("report");
+                    window.scrollTo(0, 0);
+                  }
+                : undefined
+            }
+            voice={view.voiceAvailable}
+            token={auth.current}
+            onTry={startAgain}
+            onShare={() => {
+              setShare(view.digital_share || "");
+              open("digital");
+            }}
+            onTrack={track}
+            onNext={(session) => {
+              track("interview");
+              setVoice(session || null);
+              setScreen("interview");
+              window.scrollTo(0, 0);
+            }}
+          />
+        )}
         {screen === "work" && stage === 3 && (
           <section className="hx-scene hx-intro" role="status">
             <div className="hx-stage">
-              <div className="hx-caption">Gracias, ya tengo tus respuestas.</div>
+              <div className="hx-caption">
+                Gracias, ya tengo tus respuestas.
+              </div>
               <h1>Preparando tu diagnóstico</h1>
-              <p>Estoy reuniendo lo que me contaste y las señales de tu negocio.</p>
+              <p>
+                Estoy reuniendo lo que me contaste y las señales de tu negocio.
+              </p>
             </div>
           </section>
         )}
@@ -802,9 +999,11 @@ function App() {
                 <button
                   className="hs-primary"
                   onClick={() =>
-                    location.hash.startsWith("#s=")
-                      ? loadShared(location.hash.slice(3))
-                      : restore(auth.current || remembered())
+                    location.pathname.startsWith("/q/")
+                      ? route()
+                      : location.hash.startsWith("#s=")
+                        ? loadShared(location.hash.slice(3))
+                        : restore(auth.current || remembered())
                   }
                 >
                   Volver a intentar
@@ -817,7 +1016,13 @@ function App() {
           </section>
         )}
         {screen === "manual" && view && (
-          <ManualForm retry={() => start(view.url)} view={view} busy={busy} error={error} submit={manual} />
+          <ManualForm
+            retry={() => start(view.url)}
+            view={view}
+            busy={busy}
+            error={error}
+            submit={manual}
+          />
         )}
         {screen === "interview" && view && voice && view.questions[index] && (
           <VoiceQuestion
@@ -875,8 +1080,16 @@ function App() {
             key={screen === "example" ? "example" : view!.id}
             view={screen === "example" ? example : view!}
             example={screen === "example"}
-            audioToken={screen === "report" && view?.voiceAvailable ? auth.current : undefined}
+            audioToken={
+              screen === "report" && view?.voiceAvailable
+                ? auth.current
+                : undefined
+            }
             autoPlay={freshReport.current === view}
+            onQuadrant={() => {
+              setScreen(screen === "example" ? "sample" : "digital");
+              window.scrollTo(0, 0);
+            }}
             onSave={() => open(view?.saved ? "private" : "save")}
             onShare={() => {
               setShare(view?.share_id || "");
@@ -890,7 +1103,10 @@ function App() {
                 return;
               }
               if (!view) return;
-              const { questions, answers } = interviewProgress(view.questions, view.answers);
+              const { questions, answers } = interviewProgress(
+                view.questions,
+                view.answers,
+              );
               setView({ ...view, questions, answers });
               setIndex(0);
               setScreen("interview");
@@ -950,19 +1166,21 @@ function App() {
             if (!dialogBusy) open(null);
           }}
           title={
-            dialog === "save"
-              ? "Guarda tu diagnóstico"
-              : dialog === "promo"
-                ? "Solicita el 50% para tu empresa"
-                : dialog === "private"
-                  ? promoDone
-                    ? "Solicitud registrada"
-                    : "Tu diagnóstico está guardado"
-                  : dialog === "share"
-                    ? "Comparte tu resumen"
-                    : dialog === "learn"
-                      ? "Hualy en tu negocio"
-                      : "Privacidad del diagnóstico"
+            dialog === "digital"
+              ? "Comparte tu cuadrante"
+              : dialog === "save"
+                ? "Guarda tu diagnóstico"
+                : dialog === "promo"
+                  ? "Solicita el 50% para tu empresa"
+                  : dialog === "private"
+                    ? promoDone
+                      ? "Solicitud registrada"
+                      : "Tu diagnóstico está guardado"
+                    : dialog === "share"
+                      ? "Comparte tu resumen"
+                      : dialog === "learn"
+                        ? "Hualy en tu negocio"
+                        : "Privacidad del diagnóstico"
           }
         >
           {(dialog === "save" || dialog === "promo") && view && (
@@ -992,9 +1210,42 @@ function App() {
                 url={location.origin + location.pathname + "#r=" + auth.current}
                 privateLink
               />
-              <button className="hs-primary" onClick={() => downloadReport(view)}>
+              <button
+                className="hs-primary"
+                onClick={() => downloadReport(view)}
+              >
                 <Download size={16} /> Descargar informe
               </button>
+            </>
+          )}
+          {dialog === "digital" && view?.digital && (
+            <>
+              <p>
+                La tarjeta pública incluye el dominio, perfil, fecha, puntajes y
+                comparación. Tus respuestas, contactos y recomendaciones
+                permanecen privados.
+              </p>
+              {share ? (
+                <SocialLinks
+                  data={view.digital}
+                  url={location.origin + "/q/" + share}
+                  track={track}
+                />
+              ) : (
+                <button
+                  className="hs-primary"
+                  disabled={dialogBusy}
+                  onClick={() => void makeShare()}
+                >
+                  <Link2 size={16} />
+                  {dialogBusy ? "Creando…" : "Crear enlace público"}
+                </button>
+              )}
+              {dialogError && (
+                <p role="alert" className="hs-error">
+                  {dialogError}
+                </p>
+              )}
             </>
           )}
           {dialog === "share" && (
@@ -1026,28 +1277,56 @@ function App() {
           )}
           {dialog === "learn" && view && (
             <>
-              <p>Hualy ayuda a tu equipo a enfocar su tiempo en las oportunidades con más posibilidades de cerrar.</p>
+              <p>
+                Hualy ayuda a tu equipo a enfocar su tiempo en las oportunidades
+                con más posibilidades de cerrar.
+              </p>
               <ul className="hs-offer-list">
                 <li>
-                  <strong>Habla con prospectos que tienen intención de comprar</strong>
-                  <span>Hualy conversa con cada interesado, identifica qué necesita y pasa a tu equipo los leads con potencial junto con el contexto para avanzar.</span>
+                  <strong>
+                    Habla con prospectos que tienen intención de comprar
+                  </strong>
+                  <span>
+                    Hualy conversa con cada interesado, identifica qué necesita
+                    y pasa a tu equipo los leads con potencial junto con el
+                    contexto para avanzar.
+                  </span>
                 </li>
                 <li>
-                  <strong>Recupera oportunidades que todavía pueden cerrar</strong>
-                  <span>Hualy retoma el contacto cuando alguien necesita más tiempo para decidir. Tu equipo puede intervenir cuando esa persona vuelve a mostrar interés.</span>
+                  <strong>
+                    Recupera oportunidades que todavía pueden cerrar
+                  </strong>
+                  <span>
+                    Hualy retoma el contacto cuando alguien necesita más tiempo
+                    para decidir. Tu equipo puede intervenir cuando esa persona
+                    vuelve a mostrar interés.
+                  </span>
                 </li>
                 <li>
                   <strong>Mejora la calidad de los leads que llegan</strong>
-                  <span>Si conectas tus campañas, Hualy envía señales de leads calificados y ventas cerradas para ayudar a Meta y Google a encontrar más personas con intención de compra.</span>
+                  <span>
+                    Si conectas tus campañas, Hualy envía señales de leads
+                    calificados y ventas cerradas para ayudar a Meta y Google a
+                    encontrar más personas con intención de compra.
+                  </span>
                 </li>
               </ul>
               {view.report?.match.level === "Alta" && (
-                <button className="hs-primary" onClick={() => open(promoDone ? "private" : "promo")}>
-                  {promoDone ? "Ver mi solicitud" : "Solicitar el 50% de descuento"}
+                <button
+                  className="hs-primary"
+                  onClick={() => open(promoDone ? "private" : "promo")}
+                >
+                  {promoDone
+                    ? "Ver mi solicitud"
+                    : "Solicitar el 50% de descuento"}
                 </button>
               )}
-              <a className="hs-secondary" href={config.infoUrl || "https://hualy.ai/"}
-                target="_blank" rel="noopener noreferrer">
+              <a
+                className="hs-secondary"
+                href={config.infoUrl || "https://hualy.ai/"}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Ver sitio web <ArrowUpRight size={16} aria-hidden="true" />
               </a>
             </>
@@ -1055,14 +1334,17 @@ function App() {
           {dialog === "privacy" && (
             <>
               <p>
-                Hualy lee páginas públicas de tu negocio y combina las señales
-                con las respuestas que elijas dar. Cuando una página depende de
-                JavaScript, Jina Reader puede recibir la dirección pública sin
-                parámetros para obtener el contenido y una captura. OpenAI procesa la
-                interpretación comercial y Supabase guarda la evaluación. Si
-                eliges la entrevista por voz, ElevenLabs recibe el audio para
-                transcribirlo. Hualy guarda cada respuesta transcrita. Puedes
-                corregirla desde el diagnóstico.
+                Hualy consulta tu dominio en Trustpilot y los perfiles públicos
+                enlazados. Usa los resultados web por dominio en comparaciones
+                agregadas y registra acciones de compartir, descargas y
+                referidos. Hualy lee páginas públicas de tu negocio y combina
+                las señales con las respuestas que elijas dar. Cuando una página
+                depende de JavaScript, Jina Reader puede recibir la dirección
+                pública sin parámetros para obtener el contenido y una captura.
+                OpenAI procesa la interpretación comercial y Supabase guarda la
+                evaluación. Si eliges la entrevista por voz, ElevenLabs recibe
+                el audio para transcribirlo. Hualy guarda cada respuesta
+                transcrita. Puedes corregirla desde el diagnóstico.
               </p>
               <p>
                 El enlace privado da acceso al diagnóstico completo. Compartir

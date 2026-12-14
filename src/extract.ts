@@ -1,3 +1,4 @@
+import { publishedDate, ratingText } from "./publicSignals";
 import { parseDocument, DomUtils } from "htmlparser2";
 import type { Element } from "domhandler";
 import { plain, fold, type Page } from "../supabase/functions/_shared/types";
@@ -92,8 +93,15 @@ export function extractPage(html: string, address: string): Page {
             set("product", plain(item?.name, 120));
           if (/LocalBusiness|Organization/.test(type) && item?.name)
             set("identity", plain(item.name, 130));
+          const rating = ratingText(item?.aggregateRating);
+          if (rating) set("rating",rating);
           const reviews = [item, ...[item?.review].flat()].slice(0, 8);
           for (const entry of reviews) {
+            if (String(entry?.["@type"] || "").includes("Review")) {
+              set("reviewDate",publishedDate(entry.datePublished));
+              if (entry.replyFromBusiness?.text || entry.response?.text)
+                set("reply","Respuesta a una reseña publicada en el sitio");
+            }
             if (!review && String(entry?.["@type"] || "").includes("Review"))
               review = plain(entry.reviewBody, 220);
           }

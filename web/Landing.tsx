@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowRight,
+
   Globe2,
   Timer,
   LoaderCircle,
@@ -15,7 +15,7 @@ import "./landing.css";
 
 const copy = commercialSpanish.landing;
 const steps = [
-  { Icon: ScanSearch, title: "1. Analizamos tu presencia online", detail: "Revisamos tu oferta y tus canales de contacto." },
+  { Icon: ScanSearch, title: "1. Analizamos tu presencia online", detail: "Ubícate en el cuadrante digital y descarga o comparte tu resultado." },
   { Icon: MessagesSquare, title: "2. Entrevista con Hualy", detail: "Responde cinco preguntas por voz o por escrito y recibe tu plan de acción." },
 ];
 
@@ -143,7 +143,7 @@ export default function Landing({
               <button className="hl-start" type="submit" disabled={busy}>
                 {busy && <LoaderCircle size={17} aria-hidden="true" />}
                 {busy ? copy.starting : copy.start}
-                {!busy && <ArrowRight size={19} aria-hidden="true" />}
+
               </button>
             </div>
             {message && (

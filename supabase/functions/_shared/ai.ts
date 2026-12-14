@@ -118,13 +118,19 @@ export async function interviewWithAI(
 ) {
   const c = baseContext(pages, manual, url),
     qs = questions(c);
+  const channel=pages.some(p=>p.signals.whatsapp)?"WhatsApp":pages.some(p=>p.signals.quote)?"una cotización":"";
+  if(channel && !manual) {
+    qs[0].title = channel==="WhatsApp"
+      ? "Vi WhatsApp en tu sitio. Antes de escribirte, ¿cómo suele descubrirte la mayoría de tus clientes?"
+      : "Vi que se puede pedir una cotización. ¿Cómo te conocen normalmente quienes la solicitan?";
+  }
   try {
     const sources = sourceData(pages);
     const r = await interpret(
       config,
       "hualy_interview",
       contextSchema,
-      "Describe la oferta, industria, audiencia y valor únicamente si hay evidencia; usa cadena vacía si no. En support copia literalmente un pasaje breve del sitio o de la descripción manual que justifique la oferta. Empieza observation con un hallazgo concreto, indicando si es lo que la empresa declaró. Reescribe las cinco preguntas conservando exactamente el propósito y la compatibilidad con las opciones. Háblale de tú. Abre la conversación con un detalle concreto del negocio y una sola pregunta breve. Evita saludos genéricos, lenguaje de formulario y repetir el nombre de la marca. No preguntes por algo ya observado, las preguntas se refieren a operaciones internas y a la fuente PRINCIPAL.",
+      "Describe la oferta, industria, audiencia y valor únicamente si hay evidencia; usa cadena vacía si no. En support copia literalmente un pasaje breve del sitio o de la descripción manual que justifique la oferta. Empieza observation con un hallazgo concreto, indicando si es lo que la empresa declaró. Reescribe las cinco preguntas conservando exactamente el propósito y la compatibilidad con las opciones. Háblale de tú. Abre la conversación con un detalle concreto del negocio y una sola pregunta breve. Para el seguimiento, si observaste cotizaciones o WhatsApp, pregunta cómo retoman ese contacto. Evita saludos genéricos, lenguaje de formulario y repetir el nombre de la marca. No preguntes por algo ya observado, las preguntas se refieren a operaciones internas y a la fuente PRINCIPAL.",
       { business: c.name, model: c.model, sources, manual, questions: qs },
       1400,
     );

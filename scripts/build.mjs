@@ -1,3 +1,4 @@
+import {cardArt} from "./card-art.mjs";
 import { build } from "esbuild";
 import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -93,6 +94,7 @@ assets["/index.html"] = {
     script +
     '"></script></body></html>',
 };
+const artPlugin = virtual("virtual:hualy-art","export const art="+JSON.stringify(cardArt()));
 const plugin = virtual(
   "virtual:hualy-assets",
   "export const assets=" + JSON.stringify(assets),
@@ -107,7 +109,7 @@ await Promise.all([
     minify: true,
     legalComments: "none",
     outfile: "dist/server/index.js",
-    plugins: [plugin],
+    plugins: [plugin, artPlugin],
   }),
   build({
     entryPoints: ["src/local.ts"],
@@ -116,7 +118,7 @@ await Promise.all([
     target: "node22",
     bundle: true,
     outfile: ".local-data/server.mjs",
-    plugins: [plugin],
+    plugins: [plugin, artPlugin],
   }),
   copyFile(".openai/hosting.json", "dist/.openai/hosting.json"),
 ]);

@@ -1,3 +1,4 @@
+import { publicSignals } from "./publicSignals";
 import { emailLead } from "./leadEmail";
 import { pagePreview } from "./preview";
 import { browserEvidence, readEvidence, screenshotPreview } from "./dynamic";
@@ -125,6 +126,7 @@ export async function gateway(
         "save",
         "promo",
         "share",
+        "digital-share", "digital-public", "digital-event",
         "shared",
       ].includes(op)
     )
@@ -202,6 +204,8 @@ export async function gateway(
         );
       return data;
     }
+    if (op === "digital-public") return json(await edge(op,{share:b.share}));
+    if (op === "digital-event") return json(await edge(op,{event:b.event}));
     if (op === "speak") {
       const audio = await edge(op, {
         question: b.question,
@@ -300,12 +304,13 @@ export async function gateway(
           "Introduce una página pública de tu negocio, por ejemplo, tuempresa.com.",
         );
       }
-      return json(await edge("start", { url: target.href }), 201);
+      return json(await edge("start", { url: target.href, referral:b.referral }), 201);
     }
     if (op === "home" || op === "more") {
       const claim = await edge("claimCrawl", { stage: op });
       if (claim.view) return json(claim);
       const renderedHome = claim.partial && browserEvidence(claim.partial, b.content);
+      const signals = op==="more" && claim.home ? publicSignals(claim.home) : [];
       const pages: Page[] = [],
         missed: string[] = [];
       const fetchOne = async (link: string) => {
@@ -335,7 +340,7 @@ export async function gateway(
         }
       }
       return json(
-        await edge("finishCrawl", { lease: claim.lease, pages, missed, renderedHome }),
+        await edge("finishCrawl", { lease: claim.lease, pages, missed, renderedHome, signals:await signals }),
       );
     }
     if (op === "save" || op === "promo") {

@@ -1,0 +1,122 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  coordinates,
+  digitalReview,
+  compare,
+  card,
+  commercialScore,
+  narration,
+  type Peer,
+} from "../supabase/functions/_shared/digital";
+import { extractPage } from "../src/extract";
+import { socialUrl, inspectSource, ratingText } from "../src/publicSignals";
+import { baseContext } from "../supabase/functions/_shared/interview";
+import { buildReport } from "../supabase/functions/_shared/scoring";
+const html =
+  '<title>Seguros Ideal</title><meta name="description" content="Pólizas de seguros para empresas"><h1>Seguros a medida</h1><p>Diseñamos una póliza personalizada para empresas y familias que necesitan protección para su casa o su vehículo.</p><a href="https://wa.me/5555555">Cotiza ahora</a><script type="application/ld+json">' +
+  JSON.stringify({
+    "@type": "Organization",
+    aggregateRating: { ratingValue: 4.5, reviewCount: 20 },
+    review: {
+      "@type": "Review",
+      reviewBody: "Texto privado de muestra",
+      replyFromBusiness: { text: "Gracias" },
+      datePublished: "2025-08-20",
+    },
+  }) +
+  "</script>";
+const p = extractPage(html, "https://www.ideal.com.sv/?internal=secret");
+const context = baseContext([p], null, p.url);
+const d = digitalReview([p], context, "2026-12-14");
+const peers: Peer[] = Array.from({ length: 30 }, (_, i) => ({
+  host: i + ".com.sv",
+  country: "sv",
+  model: "leads",
+  sector: "Seguros",
+  x: 75,
+  y: 75,
+  score: i < 15 ? d.score! : d.score! - 1,
+}));
+test("un dato ausente nunca se asigna a cero", () => {
+  assert.deepEqual(coordinates([75, 100, 50, 25]), { x: 75, y: 50, score: 63 });
+  assert.deepEqual(coordinates([null, 100, 50, 25]), {
+    x: 75,
+    y: null,
+    score: null,
+  });
+  assert.equal(compare({ ...d, score: null }, "leads", peers), null);
+  assert.equal(
+    commercialScore(buildReport([p], context, { response: "5 minutos" }, null)),
+    null,
+  );
+});
+test("30 dominios comparables, sin el propio, duplicados, otros modelos ni empates como victorias", () => {
+  assert.equal(d.sector, "Seguros");
+  assert.equal(d.country, "sv");
+  assert.notEqual(d.score, null);
+  assert.equal(
+    compare(d, "leads", [
+      ...peers.slice(1),
+      peers[1],
+      { ...peers[0], host: d.domain },
+      { ...peers[0], sector: "Salud" },
+      { ...peers[0], model: "store" },
+    ]),
+    null,
+  );
+  const local = compare(d, "leads", [
+    ...peers,
+    { ...peers[0], host: "otra.pe", country: "pe" },
+  ]);
+  assert.equal(local?.below, 50);
+  assert.equal(local?.count, 30);
+  assert.equal(local?.scope, "SV");
+  assert.equal(
+    compare({ ...d, country: "gt" }, "leads", peers)?.scope,
+    "muestra internacional",
+  );
+});
+test("la tarjeta solo expone datos digitales permitidos", () => {
+  const result = card({ ...d, comparison: compare(d, "leads", peers) });
+  assert.equal(result.domain, "ideal.com.sv");
+  assert.doesNotMatch(
+    JSON.stringify(result),
+    /secret|55555|signals|findings|prompt|Texto privado|0.com.sv/,
+  );
+  assert.match(narration(d), /WhatsApp/);
+});
+test("se distingue entre reseña, respuesta publicada, actividad enlazada y acceso restringido", () => {
+  assert.equal(p.signals.reviewDate, "2025-08-20");
+  assert.ok(p.signals.reply);
+  assert.equal(ratingText({ ratingValue: 30, reviewCount: 2 }), "");
+  assert.equal(
+    inspectSource(
+      html,
+      "https://www.trustpilot.com/review/ideal.com.sv",
+      "Trustpilot",
+      "Ideal",
+    ).length,
+    3,
+  );
+  assert.deepEqual(
+    inspectSource(
+      '<meta property="og:title" content="Login">',
+      "https://instagram.com/ideal",
+      "Instagram",
+      "Ideal",
+    ),
+    [],
+  );
+  assert.equal(
+    socialUrl("https://www.instagram.com/ideal/?track=1")?.url,
+    "https://www.instagram.com/ideal/",
+  );
+  for (const url of [
+    "https://instagram.com.example.org/ideal",
+    "https://www.facebook.com/sharer",
+    "https://x.com:8080/test",
+    "https://www.linkedin.com@intranet/xx",
+  ])
+    assert.equal(socialUrl(url), undefined);
+});

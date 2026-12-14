@@ -1,3 +1,4 @@
+import { commercialScore } from "../supabase/functions/_shared/digital";
 import { useRef, useState } from "react";
 import {
   Activity,
@@ -50,6 +51,7 @@ import "./dashboard.css";
 type DashboardProps = {
   view: View;
   onSave: () => void;
+  onQuadrant?:()=>void;
   onShare: () => void;
   onPromo: () => void;
   onLearn: () => void;
@@ -554,9 +556,7 @@ function Sources({ view, example }: { view: View; example: boolean }) {
           <div className="hdb-source-note">
             <h4>Fuentes externas</h4>
             <p>
-              Google Business Profile, reseñas y actividad de redes sociales
-              quedan sin evaluar. Los enlaces publicados en el sitio se
-              registran como canales.
+              {view.digital?"Consulta las señales externas verificadas en tu cuadrante. Las reseñas y la actividad pública no miden tu velocidad de respuesta comercial.":"Los enlaces sociales aparecen como canales. No se ha confirmado actividad externa."}
             </p>
           </div>
         </div>
@@ -567,7 +567,7 @@ function Sources({ view, example }: { view: View; example: boolean }) {
 
 export default function Dashboard({
   view,
-  onSave,
+  onSave, onQuadrant,
   onShare,
   onPromo,
   onLearn,
@@ -596,6 +596,7 @@ export default function Dashboard({
     readableUrl(view.url)?.hostname ||
     "Tu negocio";
   const domain = readableUrl(view.url)?.hostname.replace(/^www\./, "");
+  const ops=commercialScore(report),web=view.digital?.score;
   const { priority, step, assessed, strength } = reportHighlights(report);
   const first = report.actions.find((action) => action.area === priority?.label);
   const actions = first ? [first, ...report.actions.filter((a) => a !== first)] : report.actions;
@@ -691,6 +692,14 @@ export default function Dashboard({
         />
       </div>
 
+      {view.digital&&<section className="hq-gap">
+        <div><h2>Del interés a la venta</h2>
+          <button className="hr-link" onClick={onQuadrant}>Ver y compartir mi cuadrante</button></div>
+        <div>{[["Presencia digital",web],["Respuesta y seguimiento",ops]].map(([label,score])=>
+          <div key={label}><span>{label}</span><strong>{score??"Pendiente"}</strong><div className="hq-track"><i style={{width:(score??0)+"%"}}/></div></div>
+        )}</div>
+        <p>{web!=null&&ops!==null?<><b>{Math.abs(web-ops)} puntos de diferencia</b><br/>{web>ops?"Prioriza la atención después del primer contacto.":web<ops?"Haz que sea más fácil encontrarte y contactarte.":"Ambas áreas están al mismo nivel."}</>:"Se necesitan ambas respuestas para calcular la diferencia."}</p>
+      </section>}
       <section className="hr-profile" aria-label="Desglose de eficiencia">
         <h2>Resultados por dimensión</h2>
         <div className="hdb-dim-grid">
@@ -710,7 +719,9 @@ export default function Dashboard({
               Recomendaciones inferidas por la IA a partir de las páginas y las respuestas declaradas.
             </p>
           )}
-          <ActionPlan actions={actions} />
+          <h3>Tus tres primeras acciones</h3>
+          <ActionPlan actions={actions.slice(0,3)} />
+          {actions.length>3&&<details><summary>Ver más recomendaciones</summary><ActionPlan actions={actions.slice(3)}/></details>}
         </div>
       </details>
       <details className="hdb-sources hr-fold">

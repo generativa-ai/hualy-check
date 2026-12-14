@@ -50,6 +50,7 @@ export type Page = {
   excerpt: string;
   previewImage?: string;
   theme?: string;
+  publicSignals?: import("./digital.ts").SourceSignal[];
   review?: string;
   signals: Record<string, string>;
   channels: { type: string; value: string }[];
@@ -137,6 +138,9 @@ export type Report = {
 export type Phase =
   "new" | "home" | "manual" | "context" | "interview" | "done";
 export type Row = {
+  digital?: import("./digital.ts").Snapshot | null;
+  digital_share?: string | null;
+  referral?: string | null;
   id: string;
   owner_hash: string;
   url: string;
@@ -157,6 +161,8 @@ export type Row = {
 export type View = Pick<
   Row,
   | "id"
+  | "digital"
+  | "digital_share"
   | "url"
   | "phase"
   | "manual"
@@ -218,17 +224,8 @@ export function publicView(r: Row): View {
     promo_interest,
   } = r;
   return {
-    id,
-    url,
-    phase,
-    manual,
-    context,
-    questions,
-    answers,
-    report,
-    missed,
-    share_id,
-    promo_interest,
+    id, url, phase, manual, context, questions, answers, report, missed, share_id, promo_interest,
+    digital:r.digital, digital_share:r.digital_share,
     sources: r.pages.map((p) => ({
       url: p.url,
       reading: p.reading,

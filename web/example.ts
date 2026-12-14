@@ -1,3 +1,4 @@
+import { digitalReview } from "../supabase/functions/_shared/digital";
 import { buildReport } from "../supabase/functions/_shared/scoring";
 import type { Page, View, Context } from "../supabase/functions/_shared/types";
 // Only imported by the build script to produce a labeled, illustrative preview.
@@ -52,6 +53,7 @@ for (const d of report.dimensions)
   for (const evidence of d.evidence) delete evidence.url;
 export const example: View = {
   id: "example",
+  digital:digitalReview(pages,context,"2026-12-14"),
   url,
   phase: "done",
   manual: null,

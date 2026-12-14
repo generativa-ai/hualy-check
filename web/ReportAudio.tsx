@@ -10,8 +10,21 @@ const labels = {
   error: "Reintentar audio",
 };
 
-export default function ReportAudio({ token, autoPlay }: {token: string; autoPlay: boolean}) {
+export default function ReportAudio({
+  token,
+  autoPlay,
+  digital,
+  onSpeaking,
+}: {
+  token: string;
+  autoPlay: boolean;
+  digital?: boolean;
+  onSpeaking?: (v: boolean) => void;
+}) {
   const [state, setState] = useState<keyof typeof labels>("idle");
+  useEffect(() => {
+    onSpeaking?.(state === "playing");
+  }, [state, onSpeaking]);
   const startOnMount = useRef(autoPlay);
   const control = useRef<() => void>(() => {});
 
@@ -21,7 +34,7 @@ export default function ReportAudio({ token, autoPlay }: {token: string; autoPla
     let url = "";
     let active = true;
     function play() {
-      void player.play().catch(error => {
+      void player.play().catch((error) => {
         if (active && error.name !== "AbortError")
           setState(error.name === "NotAllowedError" ? "idle" : "error");
       });
@@ -49,11 +62,17 @@ export default function ReportAudio({ token, autoPlay }: {token: string; autoPla
       try {
         const response = await fetch("/api/speak", {
           method: "POST",
-          headers: {authorization: "Bearer " + token, "content-type": "application/json"},
-          body: JSON.stringify({reply: "report"}),
+          headers: {
+            authorization: "Bearer " + token,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ reply: digital ? "digital" : "report" }),
           signal: pending.signal,
         });
-        if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/"))
+        if (
+          !response.ok ||
+          !response.headers.get("content-type")?.startsWith("audio/")
+        )
           throw Error("Audio no disponible");
         const blob = await response.blob();
         if (pending.signal.aborted) return;
@@ -70,22 +89,36 @@ export default function ReportAudio({ token, autoPlay }: {token: string; autoPla
     return () => {
       active = false;
       request?.abort();
-      player.onplaying = player.onpause = player.onended = player.onerror = null;
+      player.onplaying =
+        player.onpause =
+        player.onended =
+        player.onerror =
+          null;
       player.pause();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [token]);
+  }, [token, digital]);
 
-  const Icon = state === "playing" ? Pause : state === "loading" ? Square : Volume2;
+  const Icon =
+    state === "playing" ? Pause : state === "loading" ? Square : Volume2;
   return (
     <div className="hdb-buttons hdb-audio">
-      <button type="button" className="hdb-btn hdb-btn-outline" aria-label={labels[state]} onClick={() => control.current()}>
+      <button
+        type="button"
+        className="hdb-btn hdb-btn-outline"
+        aria-label={labels[state]}
+        onClick={() => control.current()}
+      >
         <Icon size={16} /> <span>{labels[state]}</span>
       </button>
       <span role="status">
-        {state === "loading" ? "Hualy está preparando tu resumen…" :
-          state === "error" ? "No pudimos reproducir el resumen. El informe está disponible." :
-          state === "playing" ? "Hualy te cuenta lo más importante" : ""}
+        {state === "loading"
+          ? "Hualy está preparando tu resumen…"
+          : state === "error"
+            ? "No pudimos reproducir el resumen. El informe está disponible."
+            : state === "playing"
+              ? "Hualy te cuenta lo más importante"
+              : ""}
       </span>
     </div>
   );
