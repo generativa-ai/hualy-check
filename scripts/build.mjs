@@ -94,7 +94,10 @@ assets["/index.html"] = {
     script +
     '"></script></body></html>',
 };
-const artPlugin = virtual("virtual:hualy-art","export const art="+JSON.stringify(cardArt()));
+const {coverJpeg, ...art} = await cardArt();
+assets["/social/hualy-score.jpg"] = {body:coverJpeg,type:"image/jpeg",base64:true};
+await writeFile(".local-data/social-cover.jpg",Buffer.from(coverJpeg,"base64"));
+const artPlugin = virtual("virtual:hualy-art","export const art="+JSON.stringify(art));
 const plugin = virtual(
   "virtual:hualy-assets",
   "export const assets=" + JSON.stringify(assets),

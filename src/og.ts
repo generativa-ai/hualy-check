@@ -133,37 +133,51 @@ export function renderCard(s: Digital) {
     { type: "image/png" },
   );
 }
-export function tags(s: Digital, url: string) {
-  const title = s.domain + " · " + s.profile + " | Hualy Score";
-  const description =
-    (s.score === null
-      ? "Presencia digital"
-      : s.score + "/100 en presencia digital") +
-    ". ¿Dónde está tu empresa? Descúbrelo gratis.";
-  const escape = (t: string) =>
-    t
+export function socialTags(card: Digital | null, url: string) {
+  const title = card
+    ? card.domain +
+      (card.score === null ? "" : " · " + card.score + "/100") +
+      " | Hualy Score"
+    : "¿Cómo está tu empresa frente a la competencia? | Hualy Score";
+  const description = card
+    ? card.profile +
+      ". Mira su cuadrante digital y descubre dónde está tu empresa."
+    : "Analiza tu presencia digital y descubre cómo convertir más consultas en ventas. Gratis y sin registro.";
+  const img = card
+    ? url + ".png?v=2"
+    : new URL("/social/hualy-score.jpg?v=2", url).href;
+  const escape = (value: string) =>
+    value
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;");
+  const metadata = {
+    "og:title": title,
+    "og:type": "website",
+    "og:site_name": "Hualy Score",
+    "og:locale": "es_SV",
+    "og:description": description,
+    "og:image": img,
+    "og:image:secure_url": img,
+    "og:image:type": card ? "image/png" : "image/jpeg",
+    "og:image:width": "1200",
+    "og:image:height": "630",
+    "og:image:alt": card
+      ? "Cuadrante de presencia digital de " + card.domain
+      : "Hualy Score · Analiza la presencia digital de tu empresa",
+    "og:url": url,
+    "twitter:card": "summary_large_image",
+    "twitter:title": title,
+    "twitter:description": description,
+    "twitter:image": img,
+    ...(card ? { robots: "noindex" } : {}),
+  };
   return (
     "<title>" +
     escape(title) +
     "</title>" +
-    Object.entries({
-      "og:title": title,
-      "og:type": "website",
-      "og:description": description,
-      "og:image": url + ".png",
-      "og:image:width": "1200",
-      "og:image:height": "630",
-      "og:url": url,
-      "twitter:card": "summary_large_image",
-      "twitter:title": title,
-      "twitter:description": description,
-      "twitter:image": url + ".png",
-      robots: "noindex",
-    })
+    Object.entries(metadata)
       .map(
         ([key, value]) =>
           "<meta " +

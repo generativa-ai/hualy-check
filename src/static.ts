@@ -1,4 +1,4 @@
-import { renderCard, tags } from "./og";
+import { renderCard, socialTags } from "./og";
 import { assets } from "virtual:hualy-assets";
 import { gateway, type Env } from "./gateway";
 import { type Transport } from "./net";
@@ -30,7 +30,8 @@ export async function handle(
   if (request.method !== "GET" && request.method !== "HEAD")
     return new Response(null, { status: 405 });
   const share = path.match(/^\/q\/([a-f0-9-]{36})(\.png)?$/);
-  let head = "";
+  const origin = new URL(request.url).origin;
+  let head = path === "/" ? socialTags(null, origin + "/") : "";
   if (share) {
     const r = await gateway(
       new Request(new URL("/api/digital-public", request.url), {
@@ -56,7 +57,7 @@ export async function handle(
           },
         },
       );
-    head = tags(snapshot, new URL(request.url).origin + path);
+    head = socialTags(snapshot, origin + path);
   }
   const asset = assets[path === "/" || share ? "/index.html" : path];
   if (!asset) return new Response("Página no encontrada", { status: 404 });
@@ -65,7 +66,9 @@ export async function handle(
       ? null
       : head
         ? asset.body.replace(/<title>.*?<\/title>/, () => head)
-        : asset.body,
+        : asset.base64
+          ? Uint8Array.from(atob(asset.body), (char) => char.charCodeAt(0))
+          : asset.body,
     {
       headers: {
         "content-type": asset.type,
