@@ -1026,11 +1026,20 @@ function App() {
           )}
           {dialog === "learn" && view && (
             <>
-              <p>{view.report?.match.explanation}</p>
+              <p>Hualy ayuda a tu equipo a enfocar su tiempo en las oportunidades con más posibilidades de cerrar.</p>
               <ul className="hs-offer-list">
-                <li><strong>Califica y asigna</strong><span>Identifica qué busca cada persona, detecta la intención de compra y pasa el contexto a tu equipo.</span></li>
-                <li><strong>Retoma conversaciones</strong><span>Programa seguimientos según el interés y la etapa de cada lead. Tu asesor ve cuándo intervenir.</span></li>
-                <li><strong>Optimiza la pauta</strong><span>Si conectas tus campañas, envía señales de leads calificados y ventas a Meta y Google.</span></li>
+                <li>
+                  <strong>Habla con prospectos que tienen intención de comprar</strong>
+                  <span>Hualy conversa con cada interesado, identifica qué necesita y pasa a tu equipo los leads con potencial junto con el contexto para avanzar.</span>
+                </li>
+                <li>
+                  <strong>Recupera oportunidades que todavía pueden cerrar</strong>
+                  <span>Hualy retoma el contacto cuando alguien necesita más tiempo para decidir. Tu equipo puede intervenir cuando esa persona vuelve a mostrar interés.</span>
+                </li>
+                <li>
+                  <strong>Mejora la calidad de los leads que llegan</strong>
+                  <span>Si conectas tus campañas, Hualy envía señales de leads calificados y ventas cerradas para ayudar a Meta y Google a encontrar más personas con intención de compra.</span>
+                </li>
               </ul>
               {view.report?.match.level === "Alta" && (
                 <button className="hs-primary" onClick={() => open(promoDone ? "private" : "promo")}>

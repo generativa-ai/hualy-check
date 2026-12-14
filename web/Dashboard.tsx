@@ -400,7 +400,7 @@ function MatchCard({
   requested: boolean;
 }) {
   const high = match.level === "Alta";
-  const benefits = matchBenefits(match, priority);
+  const benefits = high ? [] : matchBenefits(match, priority);
   return (
     <section className={"hdb-match" + (high ? " hdb-match-high" : "")}
       aria-label="Compatibilidad con Hualy">
@@ -409,14 +409,19 @@ function MatchCard({
           <BrandLogo product="Match" variant={high ? "inverse" : "color"} />
           {high && <span className="hdb-match-badge"><Sparkles size={14} aria-hidden="true" /> Compatibilidad alta</span>}
           <h2>
-            {high ? "Dale continuidad a tus leads" : match.level === "Información insuficiente"
+            {high ? "Dale a tu equipo más tiempo para cerrar ventas" : match.level === "Información insuficiente"
               ? "Faltan datos"
               : "Compatibilidad " + match.level.toLowerCase()}
           </h2>
         </div>
         <Character />
       </div>
-      {benefits.length ? (
+      {high ? (
+        <div className="hdb-match-value">
+          <p>Tu equipo recibe leads con intención real de compra. Hualy filtra las consultas sin potencial y retoma las oportunidades que aún necesitan seguimiento.</p>
+          <p>Si conectas tus campañas, los leads calificados y las ventas cerradas ayudan a Meta y Google a encontrar prospectos con mayor intención de compra.</p>
+        </div>
+      ) : benefits.length ? (
         <ul className="hdb-match-reasons">
           {benefits.map((benefit) => (
             <li key={benefit}>

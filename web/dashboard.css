@@ -1343,3 +1343,13 @@
 .hdb .hdb-match-high .hdb-offer .hdb-btn:hover { background: #ffacd7; }
 .hdb .hdb-match-high .hdb-offer .hr-link { color: #ffdaed; }
 .hdb .hdb-match-high button:focus-visible { outline-color: #ffdaed; }
+
+.hdb-match-value {
+  display: grid;
+  gap: .6rem;
+  line-height: 1.4;
+}
+.hdb-match-value p + p {
+  font-size: .93rem;
+  color: #efc7dd;
+}
