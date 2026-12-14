@@ -1,10 +1,16 @@
 import {
+  findPeerSites,
+  peerScope,
+  selectPeerSample,
+  summarizePeers,
+  verifyPeer,
+  type PeerReading,
+} from "../_shared/peers.ts";
+import {
   digitalReview,
   card,
-  compare,
   narration,
   type SourceSignal,
-  type Peer,
 } from "../_shared/digital.ts";
 import { interviewAudio } from "../_shared/voice.ts";
 import {
@@ -26,6 +32,7 @@ import {
 } from "../_shared/ai.ts";
 import {
   anticipatedPrompt,
+  baseContext,
   conversationalPrompt,
   interviewProgress,
 } from "../_shared/interview.ts";
@@ -74,6 +81,8 @@ type Payload = {
   referral?: string;
   event?: string;
   signals?: SourceSignal[];
+  peerPages?: Page[][];
+  started?: string;
   lead?: {
     name?: string;
     email?: string;
@@ -137,70 +146,25 @@ async function db(
   const data = await r.text();
   return data ? JSON.parse(data) : null;
 }
-async function snapshot(
-  r: Row,
-  context: NonNullable<Row["context"]>,
-  record = false,
-) {
-  const digital = digitalReview(
-    r.pages,
-    context,
-    r.created_at,
-    r.pages[0].publicSignals,
+function snapshot(pages: Page[], url: string, date: string) {
+  return digitalReview(
+    pages,
+    baseContext(pages, null, url),
+    date,
+    pages[0].publicSignals,
   );
-
-  const model = context.model;
-  if (
-    digital.score !== null &&
-    model !== "unknown" &&
-    digital.sector !== "Sin sector confirmado"
-  ) {
-    try {
-      const since = new Date(Date.now() - 180 * 86400000)
-        .toISOString()
-        .slice(0, 10);
-      const peers: Peer[] = await db(
-        "hualy_benchmarks?version=eq.1&sector=eq." +
-          encodeURIComponent(digital.sector) +
-          "&model=eq." +
-          model +
-          "&observed=gte." +
-          since +
-          "&order=observed.desc,host.asc&limit=1000",
-      );
-      digital.comparison = compare(digital, model, peers);
-      // Only server-read homepages enter the pool. Never store declared data or URL parameters.
-      const entry = new URL(r.url);
-      if (
-        record &&
-        entry.pathname === "/" &&
-        !entry.search &&
-        r.pages.every(
-          (p) => p.reading !== "browser" && p.reading !== "metadata",
-        )
-      ) {
-        const {
-          domain: host,
-          date: observed,
-          sector,
-          country,
-          x,
-          y,
-          score,
-        } = digital;
-        await db(
-          "hualy_benchmarks",
-          "POST",
-          { host, observed, sector, country, x, y, score, model, version: 1 },
-          "resolution=merge-duplicates,return=minimal",
-        );
-      }
-    } catch {
-      console.warn("hualy_benchmark_unavailable");
-    }
-  }
-
-  return digital;
+}
+async function recentPeers(key: string, ownHost: string) {
+  const since = new Date(Date.now() - 90 * 86400000).toISOString();
+  return (await db(
+    "hualy_peer_samples?market=eq." +
+      encodeURIComponent(key) +
+      "&host=neq." +
+      encodeURIComponent(ownHost) +
+      "&observed=gte." +
+      encodeURIComponent(since) +
+      "&select=host,brand,x,y,score&order=observed.desc,host.asc&limit=1000",
+  )) as PeerReading[];
 }
 async function throttle(bucket: string, max: number, seconds: number) {
   if (
@@ -375,6 +339,125 @@ Deno.serve(async (req) => {
       });
     }
     const r = await own(b);
+    if (b.op === "beginComparison" || b.op === "finishComparison") {
+      if (!r.digital || r.digital.score === null || r.manual || !r.pages.length)
+        return response({ status: "unavailable", digital: r.digital });
+      if (r.digital.comparison)
+        return response({ status: "ready", digital: r.digital });
+      const scope = peerScope(r.pages);
+      if (!scope)
+        return response({ status: "unavailable", digital: r.digital });
+      const filter = "&comparison_started_at=";
+      const prior = r.comparison_started_at;
+      if (b.op === "finishComparison") {
+        if (!prior || prior !== b.started)
+          return response({ status: "pending", digital: r.digital });
+        const scores = (b.peerPages || [])
+          .slice(0, 12)
+          .map((pages) =>
+            pages.length
+              ? verifyPeer(pages.slice(0, 5), scope, r.created_at)
+              : undefined,
+          )
+          .filter(
+            (peer): peer is PeerReading =>
+              !!peer && peer.host !== r.digital!.domain,
+          );
+        const entry = new URL(r.url);
+        const ownSite = verifyPeer(r.pages, scope, r.created_at);
+        if (
+          ownSite &&
+          entry.pathname === "/" &&
+          !entry.search &&
+          r.pages.every((p) => !p.reading || p.reading === "rendered")
+        )
+          scores.push(ownSite);
+        const unique = [
+          ...new Map(scores.map((peer) => [peer.host, peer])).values(),
+        ];
+        if (unique.length)
+          await db(
+            "hualy_peer_samples",
+            "POST",
+            unique.map((peer) => ({
+              ...peer,
+              market: scope.key,
+              observed: new Date().toISOString(),
+            })),
+            "resolution=merge-duplicates,return=minimal",
+          );
+        const peers = await recentPeers(scope.key, r.digital.domain);
+        const sample = selectPeerSample(
+          peers.filter((peer) => peer.brand !== ownSite?.brand),
+        );
+        const comparison = summarizePeers(
+          r.digital.score,
+          scope.country,
+          sample,
+        );
+        console.info("hualy_peer_comparison", {
+          read: b.peerPages?.length ?? 0,
+          verified: scores.length,
+          sample: sample.length,
+        });
+        const digital = {
+          ...r.digital,
+          comparison,
+          comparisonSources: comparison
+            ? sample.slice(0, 30).map((p) => p.host)
+            : [],
+        };
+        await update(
+          r.id,
+          { digital, comparison_finished: true },
+          filter + "eq." + encodeURIComponent(prior),
+        );
+        return response({
+          status: comparison ? "ready" : "unavailable",
+          digital,
+        });
+      }
+      const elapsed = prior ? Date.now() - Date.parse(prior) : Infinity;
+      if (!r.comparison_finished && elapsed < 90000)
+        return response({ status: "pending", digital: r.digital });
+      if (elapsed < 86400000)
+        return response({ status: "unavailable", digital: r.digital });
+      const condition = prior ? "eq." + encodeURIComponent(prior) : "is.null";
+      const now = new Date().toISOString();
+      const locked = await db(
+        "hualy_assessments?id=eq." + r.id + filter + condition,
+        "PATCH",
+        { comparison_started_at: now, comparison_finished: false },
+      );
+      if (!locked?.length)
+        return response({ status: "pending", digital: r.digital });
+      const peers = await recentPeers(scope.key, r.digital.domain);
+      // Reuse a group with five distinct businesses. New eligible reviews still expand it.
+      const ownSite = verifyPeer(r.pages, scope, r.created_at);
+      const sample = selectPeerSample(
+        peers.filter((peer) => peer.brand !== ownSite?.brand),
+      );
+      let sources: string[] = [];
+      if (sample.length < 5) {
+        await throttle("peer-search:all", 100, 86400);
+        try {
+          sources = await findPeerSites(
+            await ai(),
+            scope,
+            r.digital.domain,
+            peers.slice(0, 20).map((peer) => peer.host),
+          );
+        } catch {
+          console.warn("hualy_peer_search_unavailable");
+        }
+      }
+      return response({
+        status: "collect",
+        sources,
+        skip: [r.digital.domain, ...peers.map((p) => p.host)],
+        started: locked[0].comparison_started_at,
+      });
+    }
     if (b.op === "digital-share" || b.op === "digital-event") {
       if (!r.digital) return stop(409, "Todavía no hay un resultado digital.");
       if (b.op === "digital-event") {
@@ -411,7 +494,14 @@ Deno.serve(async (req) => {
       });
     }
     if (b.op === "speak" || b.op === "transcribe" || b.op === "inquiry") {
-      phase(r, "interview", "done");
+      phase(
+        r,
+        ...(b.op === "speak" && b.reply === "digital"
+          ? ["context" as const]
+          : []),
+        "interview",
+        "done",
+      );
       const digitalVoice =
         b.op === "speak" && b.reply === "digital" && r.digital;
       const summary = b.op === "speak" && b.reply === "report";
@@ -493,7 +583,7 @@ Deno.serve(async (req) => {
         r.pages.length &&
         ["interview", "done"].includes(r.phase)
       ) {
-        const result = await snapshot(r, r.context);
+        const result = snapshot(r.pages, r.url, r.created_at);
         const rows = await db(
           "hualy_assessments?id=eq." + r.id + "&digital=is.null&select=digital",
           "PATCH",
@@ -564,6 +654,9 @@ Deno.serve(async (req) => {
             ...(b.missed || []).slice(0, 4).map((v) => plain(v, 220)),
           ],
           phase: !pages.length ? "manual" : home ? "home" : "context",
+          ...(!home && pages.length
+            ? { digital: snapshot(pages, r.url, r.created_at) }
+            : {}),
         },
         withLease(b.lease!),
       );
@@ -617,8 +710,8 @@ Deno.serve(async (req) => {
             config,
           );
           patch = { ...result, phase: "interview" };
-          if (r.pages.length && !r.manual) {
-            patch.digital = await snapshot(r, result.context, true);
+          if (r.pages.length && !r.manual && !r.digital) {
+            patch.digital = snapshot(r.pages, r.url, r.created_at);
           }
         } else {
           const current = await own(b);

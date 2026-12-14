@@ -47,7 +47,9 @@ function Graph({ data: d }: { data: Digital }) {
           <div
             key={name}
             className={"hq-cell cell" + i}
-            data-current={d.profile === name}
+            data-current={
+              d.profile === name || (i === 0 && d.profile === "Líder digital")
+            }
           >
             <span>{name}</span>
           </div>
@@ -108,6 +110,9 @@ export function DigitalResult({
   onTrack,
   onTry,
   onReport,
+  comparisonStatus,
+  interviewBusy,
+  interviewError,
 }: {
   data: Digital;
   owner?: Snapshot;
@@ -119,6 +124,9 @@ export function DigitalResult({
   onTrack?: (event: string) => void;
   onTry: () => void;
   onReport?: () => void;
+  comparisonStatus?: string;
+  interviewBusy?: boolean;
+  interviewError?: string;
 }) {
   const [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
@@ -188,39 +196,51 @@ export function DigitalResult({
               <p>{d.detail}</p>
             </div>
             {c ? (
-              <p className="hq-rank">
+              <div className="hq-rank">
                 <Trophy size={21} />
-                <span>
-                  {c.below >= 50 ? (
-                    <>
-                      <b>La puntuación supera al {c.below}%</b> de {c.count}{" "}
-                      sitios de {d.sector.toLowerCase()} en la{" "}
-                      {c.scope === "muestra internacional"
-                        ? c.scope
-                        : "muestra de " + c.scope}
-                      .
-                    </>
-                  ) : (
-                    <>
+                <div>
+                  {c.average !== undefined && (
+                    <p>
                       <b>
-                        {d.sector} · {c.count} sitios
-                      </b>{" "}
-                      en la{" "}
-                      {c.scope === "muestra internacional"
-                        ? c.scope
-                        : "muestra de " + c.scope}
-                      . El {c.below}% obtuvo una puntuación inferior.
-                    </>
+                        Tu puntuación {d.score}/100 · Promedio {c.average}/100
+                      </b>
+                    </p>
                   )}
-                </span>
-              </p>
+                  <p>
+                    {c.count} sitios comparables · {c.scope}
+                  </p>
+                  {c.below !== null && (
+                    <p>
+                      El {c.below}% de la muestra obtuvo una puntuación
+                      inferior.
+                    </p>
+                  )}
+                  {c.contactAverage !== undefined &&
+                    c.trustAverage !== undefined && (
+                      <p>
+                        {d.x! - c.contactAverage >= d.y! - c.trustAverage
+                          ? "Contacto y conversión · Tú " +
+                            d.x +
+                            " / Promedio " +
+                            c.contactAverage
+                          : "Confianza y claridad · Tú " +
+                            d.y +
+                            " / Promedio " +
+                            c.trustAverage}
+                      </p>
+                    )}
+                </div>
+              </div>
             ) : (
               d.score !== null && (
-                <p className="hq-rank">
+                <p className="hq-rank" role={owner ? "status" : undefined}>
                   <ChartNoAxesCombined size={20} />
                   <span>
-                    Evaluación por criterios · {d.sector}. Mostraremos tu
-                    posición relativa cuando haya {minimum} sitios comparables.
+                    {owner && comparisonStatus === "pending"
+                      ? "Buscando sitios similares. Ya puedes descargar, compartir o iniciar la entrevista."
+                      : owner && comparisonStatus === "unavailable"
+                        ? "Aún faltan sitios verificados de un mercado comparable."
+                        : "Evaluación por criterios · " + d.sector}
                   </span>
                 </p>
               )
@@ -303,15 +323,22 @@ export function DigitalResult({
                     label="Descubrir mi potencial"
                     className="hq-start"
                     onReady={onNext!}
+                    disabled={interviewBusy}
                   />
                 ) : null}
                 <button
                   className={canRecord ? "hq-write" : "hq-start"}
                   onClick={() => onNext?.()}
+                  disabled={interviewBusy}
                 >
                   {canRecord ? "Prefiero escribir" : "Empezar por escrito"}
                 </button>
-                <small>5 preguntas · Unos 2 minutos</small>
+                <small role="status">
+                  {interviewBusy
+                    ? "Preparando la conversación…"
+                    : "5 preguntas · Unos 2 minutos"}
+                </small>
+                {interviewError && <small role="alert">{interviewError}</small>}
               </>
             ) : (
               <>
@@ -383,12 +410,29 @@ export function DigitalResult({
             </p>
           )}
           <p>
-            Las señales externas aportan contexto. La comparación usa sitios del
-            mismo sector y modelo comercial observados en los últimos 180 días.
-            Priorizamos el país si se identifica por el dominio y hay
-            suficientes referencias. Solo contamos como superados los puntajes
-            inferiores. La muestra no representa todo el mercado.
+            La comparación bajo demanda usa sitios de la misma actividad,
+            mercado y modelo comercial. Se muestra un promedio a partir de tres
+            sitios verificados y un porcentaje de sitios superados a partir de{" "}
+            {minimum}.
           </p>
+          {owner?.comparisonSources?.length ? (
+            <details>
+              <summary>Sitios verificados para la comparación</summary>
+              <ul>
+                {owner.comparisonSources.slice(0, 30).map((host) => (
+                  <li key={host}>
+                    <a
+                      href={"https://" + host + "/"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {host}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           {c && (
             <p>
               Los círculos grises agrupan sitios con la misma puntuación. Los

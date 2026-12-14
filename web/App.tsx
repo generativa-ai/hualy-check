@@ -92,6 +92,7 @@ async function api(op: string, payload: unknown = {}, auth = "") {
     body: JSON.stringify(payload),
     referrerPolicy: "no-referrer",
     cache: "no-store",
+    keepalive: op === "digital-compare",
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok)
@@ -562,6 +563,43 @@ function App() {
     });
   const [card, setCard] = useState<Digital | null>(null);
   const referral = useRef("");
+  const preparation = useRef<
+    { key: string; result: Promise<View | null> } | undefined
+  >(undefined);
+  const comparing = useRef("");
+  const [comparisonStatus, setComparisonStatus] = useState<{
+    id: string;
+    state: string;
+  }>();
+  function prepareInterview(key: string) {
+    if (preparation.current?.key === key) return preparation.current.result;
+    const result = api("context", {}, key)
+      .then((r) => r.view as View)
+      .catch(async () => {
+        const restored = await api("get", {}, key).catch(() => null);
+        return restored?.view?.phase === "interview"
+          ? (restored.view as View)
+          : null;
+      });
+    preparation.current = { key, result };
+    void result.then((ready) => {
+      if (ready && auth.current === key)
+        setView((current) =>
+          current?.id === ready.id && current.phase === "context"
+            ? {
+                ...ready,
+                digital: current.digital?.comparison
+                  ? current.digital
+                  : ready.digital,
+                digital_share: current.digital_share || ready.digital_share,
+              }
+            : current,
+        );
+      if (!ready && preparation.current?.key === key)
+        preparation.current = undefined;
+    });
+    return result;
+  }
   function track(event: string) {
     void api("digital-event", { event }, auth.current).catch(() => {});
   }
@@ -621,7 +659,10 @@ function App() {
     }
   }
   async function advance(v: View, key: string, n: number) {
-    while (["new", "home", "context"].includes(v.phase)) {
+    while (
+      ["new", "home", "context"].includes(v.phase) &&
+      !(v.phase === "context" && v.digital)
+    ) {
       if (serial.current !== n) return;
       setScreen("work");
       setView(v);
@@ -640,7 +681,11 @@ function App() {
     setView(v);
     if (v.phase === "manual") setScreen("manual");
     else if (v.phase === "done") setScreen("report");
-    else {
+    else if (v.phase === "context" && v.digital) {
+      setIndex(0);
+      setScreen("digital");
+      void prepareInterview(key);
+    } else {
       const pending = v.questions.findIndex((q) => !v.answers[q.id]);
       setIndex(pending >= 0 ? pending : v.questions.length - 1);
       setVoice(null);
@@ -735,6 +780,50 @@ function App() {
       .catch(() => {});
     return () => window.removeEventListener("hashchange", route);
   }, []);
+  const comparisonId =
+    view?.digital && view.digital.score !== null && !view.digital.comparison
+      ? view.id
+      : undefined;
+  useEffect(() => {
+    if (
+      screen !== "digital" ||
+      !comparisonId ||
+      comparing.current === comparisonId
+    )
+      return;
+    comparing.current = comparisonId;
+    const key = auth.current;
+    setComparisonStatus({ id: comparisonId, state: "pending" });
+    void (async () => {
+      let status = "unavailable";
+      try {
+        for (let attempt = 0; attempt < 18; attempt++) {
+          const result = await api("digital-compare", {}, key);
+          status = result.status;
+          if (status === "ready") {
+            setView((current) =>
+              current?.id === comparisonId
+                ? { ...current, digital: result.digital }
+                : current,
+            );
+            break;
+          }
+          if (status !== "pending" || key !== auth.current) break;
+          await new Promise((resolve) => setTimeout(resolve, 5500));
+        }
+      } catch {
+        status = "unavailable";
+      }
+      setComparisonStatus((current) =>
+        current?.id === comparisonId
+          ? {
+              id: comparisonId,
+              state: status === "pending" ? "unavailable" : status,
+            }
+          : current,
+      );
+    })();
+  }, [comparisonId, screen]);
   useEffect(() => () => voice?.close(), [voice]);
   useEffect(() => {
     if (screen !== "interview" && voice) setVoice(null);
@@ -926,6 +1015,13 @@ function App() {
         {screen === "digital" && view?.digital && (
           <DigitalResult
             data={view.digital}
+            comparisonStatus={
+              comparisonStatus?.id === view.id
+                ? comparisonStatus.state
+                : undefined
+            }
+            interviewBusy={busy}
+            interviewError={error}
             owner={view.digital}
             onReport={
               view.phase === "done"
@@ -944,10 +1040,31 @@ function App() {
             }}
             onTrack={track}
             onNext={(session) => {
-              track("interview");
-              setVoice(session || null);
-              setScreen("interview");
-              window.scrollTo(0, 0);
+              if (progressing.current) {
+                session?.close();
+                return;
+              }
+              const key = auth.current;
+              void run(async (n) => {
+                const ready =
+                  view.phase === "context" ? await prepareInterview(key) : view;
+                if (
+                  n !== serial.current ||
+                  !ready ||
+                  ready.phase !== "interview"
+                ) {
+                  session?.close();
+                  if (n === serial.current)
+                    throw Error(
+                      "No pudimos iniciar la entrevista. Vuelve a intentarlo.",
+                    );
+                  return;
+                }
+                track("interview");
+                setVoice(session || null);
+                setScreen("interview");
+                window.scrollTo(0, 0);
+              }, "inline");
             }}
           />
         )}

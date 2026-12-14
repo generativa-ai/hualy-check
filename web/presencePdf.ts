@@ -40,7 +40,17 @@ export async function presencePdf(d: Snapshot, png: Blob) {
   }
   block("Presencia digital  ·  " + d.date, true);
   block(d.detail);
-  if (d.comparison)
+  if (d.comparison?.average !== undefined)
+    block(
+      "Promedio de " +
+        d.comparison.count +
+        " sitios comparables en " +
+        d.comparison.scope +
+        " · " +
+        d.comparison.average +
+        "/100.",
+    );
+  if (d.comparison && d.comparison.below !== null)
     block(
       "Tu puntuación supera al " +
         d.comparison.below +
@@ -50,9 +60,9 @@ export async function presencePdf(d: Snapshot, png: Blob) {
         d.comparison.scope +
         ").",
     );
-  else
+  else if (!d.comparison)
     block(
-      "Sin percentil. La comparación requiere al menos 30 sitios similares con datos suficientes.",
+      "Evaluación por criterios. Se necesitan al menos tres sitios similares para mostrar el promedio.",
     );
   block("Resultados por área", true);
   for (const v of d.dimensions)

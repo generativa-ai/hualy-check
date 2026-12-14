@@ -51,7 +51,7 @@ export async function handle(
         {
           headers: {
             "content-type": "image/png",
-            "cache-control": "public, max-age=86400",
+            "cache-control": "public, max-age=120",
             "x-content-type-options": "nosniff",
           },
         },

@@ -31,11 +31,15 @@ export type Digital = {
   comparison: {
     scope: string;
     count: number;
-    below: number;
+    below: number | null;
+    average?: number;
+    contactAverage?: number;
+    trustAverage?: number;
     points: [number, number][];
   } | null;
 };
 export type Snapshot = Digital & {
+  comparisonSources?: string[];
   signals: SourceSignal[];
   findings: string[];
   prompt: string;
@@ -70,7 +74,7 @@ export const minimum = 30;
 export const boundary = 65;
 export const profiles = [
   [
-    "Líder digital",
+    "Presencia digital sólida",
     "Tu propuesta transmite confianza y facilita el primer contacto. El siguiente reto es convertir ese interés en ventas.",
   ],
   [

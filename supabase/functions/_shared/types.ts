@@ -140,6 +140,8 @@ export type Phase =
 export type Row = {
   digital?: import("./digital.ts").Snapshot | null;
   digital_share?: string | null;
+  comparison_started_at?: string | null;
+  comparison_finished?: boolean;
   referral?: string | null;
   id: string;
   owner_hash: string;

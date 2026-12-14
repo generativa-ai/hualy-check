@@ -93,6 +93,9 @@ export function extractPage(html: string, address: string): Page {
             set("product", plain(item?.name, 120));
           if (/LocalBusiness|Organization/.test(type) && item?.name)
             set("identity", plain(item.name, 130));
+          const country = item?.address?.addressCountry;
+          const addressCountry = typeof country === "string" ? country : country?.name;
+          if(typeof addressCountry === "string") set("addressCountry",plain(addressCountry,50));
           const rating = ratingText(item?.aggregateRating);
           if (rating) set("rating", rating);
           const reviews = [item, ...[item?.review].flat()].slice(0, 8);

@@ -77,7 +77,12 @@ export function renderCard(s: Digital) {
   );
   write(
     s.comparison
-      ? s.sector + " · " + s.comparison.count + " sitios comparados"
+      ? (s.comparison.average !== undefined
+          ? "Promedio " + s.comparison.average + "/100"
+          : s.sector) +
+          " · " +
+          s.comparison.count +
+          " sitios"
       : s.sector + " · " + s.date,
     64,
     468,

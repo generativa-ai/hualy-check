@@ -155,3 +155,38 @@ test("las agendas y la mensajería directas permiten evaluar el contacto sin div
   );
   assert.equal(spoof.signals.directLink, undefined);
 });
+
+test("la comparación bajo demanda verifica actividad y mercado y reserva el percentil para treinta sitios", async () => {
+  const { peerScope, verifyPeer, selectPeerSample, summarizePeers } =
+    await import("../supabase/functions/_shared/peers");
+  const broker = extractPage(
+    html.replace(/Seguros Ideal/g, "Bróker de seguros en Ecuador"),
+    "https://ideal.ec/",
+  );
+  const scope = peerScope([broker]);
+  assert.equal(scope?.country, "Ecuador");
+  assert.equal(scope?.category, "Correduría de seguros");
+  assert.equal(verifyPeer([p], scope!, "2026-12-14"), undefined);
+  assert.equal(verifyPeer([broker], scope!, "2026-12-14")?.host, "ideal.ec");
+  const peers = Array.from({ length: 30 }, (_, i) => ({
+    host: "example-" + i + ".ec",
+    brand: "Ejemplo " + i,
+    x: 75,
+    y: 70,
+    score: 80,
+  }));
+  assert.equal(
+    summarizePeers(85, "Ecuador", selectPeerSample(peers.slice(0, 2))),
+    null,
+  );
+  const sample = selectPeerSample([
+    ...peers.slice(0, 3),
+    { ...peers[2], host: "duplicate.ec" },
+  ]);
+  assert.equal(summarizePeers(85, "Ecuador", sample)?.average, 80);
+  assert.equal(summarizePeers(85, "Ecuador", sample)?.below, null);
+  assert.equal(
+    summarizePeers(85, "Ecuador", selectPeerSample(peers))?.below,
+    100,
+  );
+});

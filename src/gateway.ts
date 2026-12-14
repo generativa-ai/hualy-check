@@ -1,3 +1,4 @@
+import { readPeerSites } from "./peerReader";
 import { publicSignals } from "./publicSignals";
 import { emailLead } from "./leadEmail";
 import { pagePreview } from "./preview";
@@ -126,7 +127,7 @@ export async function gateway(
         "save",
         "promo",
         "share",
-        "digital-share", "digital-public", "digital-event",
+        "digital-share", "digital-public", "digital-event", "digital-compare",
         "shared",
       ].includes(op)
     )
@@ -156,7 +157,7 @@ export async function gateway(
         "content-type": "application/json",
         "x-hualy-gateway": token!,
       };
-      if (action === "report" || action === "context" || action === "answers" || action === "inquiry" ||
+      if (action === "beginComparison" || action === "report" || action === "context" || action === "answers" || action === "inquiry" ||
           (action === "speak" && payload.reply === "inquiry")) {
         headers["x-hualy-ai-envelope"] = env.HUALY_AI_ENVELOPE || "";
         headers["x-hualy-model"] = env.OPENAI_MODEL || "gpt-4.1-mini";
@@ -203,6 +204,12 @@ export async function gateway(
             : "No se pudo comunicar con la función de diagnóstico.",
         );
       return data;
+    }
+    if (op === "digital-compare") {
+      const claim = await edge("beginComparison");
+      if (claim.status !== "collect") return json(claim);
+      const peerPages = await readPeerSites(claim.sources, claim.skip, transport);
+      return json(await edge("finishComparison", { started:claim.started, peerPages }));
     }
     if (op === "digital-public") return json(await edge(op,{share:b.share}));
     if (op === "digital-event") return json(await edge(op,{event:b.event}));
