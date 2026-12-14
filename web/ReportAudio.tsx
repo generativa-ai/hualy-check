@@ -79,8 +79,8 @@ export default function ReportAudio({ token, autoPlay }: {token: string; autoPla
   const Icon = state === "playing" ? Pause : state === "loading" ? Square : Volume2;
   return (
     <div className="hdb-buttons hdb-audio">
-      <button type="button" className="hdb-btn hdb-btn-outline" onClick={() => control.current()}>
-        <Icon size={16} /> {labels[state]}
+      <button type="button" className="hdb-btn hdb-btn-outline" aria-label={labels[state]} onClick={() => control.current()}>
+        <Icon size={16} /> <span>{labels[state]}</span>
       </button>
       <span role="status">
         {state === "loading" ? "Hualy está preparando tu resumen…" :

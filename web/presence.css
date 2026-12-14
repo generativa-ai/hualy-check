@@ -745,3 +745,38 @@
   from { transform: translate(-4px, -4px) scaleY(.84); }
   to { transform: translate(4px, -5px) scaleY(.95); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hv-lean {
+    transform-origin: 240px 265px;
+    transform: translate(calc(21px * var(--look-x, 0)), calc(14px * var(--look-y, 0)))
+      rotate(calc(6deg * var(--look-x, 0)));
+    transition: transform 380ms cubic-bezier(.2, .72, .32, 1);
+  }
+  .hv-gaze {
+    transform: translate(calc(13px * var(--look-x, 0)), calc(9px * var(--look-y, 0)));
+    transition: transform 125ms ease-out;
+  }
+  .hv-character svg[data-greeting] .hv-raised {
+    animation: hv-greet .85s ease-in-out;
+  }
+  .hv-character svg[data-greeting] .hv-eyes {
+    animation: hv-smile .85s ease-in-out;
+    filter: brightness(1.3);
+  }
+  .hv-character[data-state="paused"] *,
+  .hl-flight[data-paused="true"] :is(.hv-lean, .hv-gaze) {
+    transition: none;
+    animation-play-state: paused;
+  }
+}
+@keyframes hv-greet {
+  0%, 100% { transform: rotate(0); }
+  18%, 56% { transform: rotate(-19deg); }
+  37%, 76% { transform: rotate(7deg); }
+}
+@keyframes hv-smile {
+  0%, 100% { transform: scaleY(1); }
+  16% { transform: scaleY(.1); }
+  35%, 65% { transform: translateY(-4px) scaleY(1.12); }
+}

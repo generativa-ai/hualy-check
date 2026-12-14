@@ -354,12 +354,6 @@
   .hl-field { padding-inline: .55rem; }
   .hl-note { margin-top: .7rem; font-size: .85rem; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .hl-pilot .hv-eyes { transition: translate .35s ease; }
-  .hl-hero:has(input:focus) .hl-flight[data-paused="false"] .hv-eyes {
-    translate: 6px 5px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .hl-flight * { animation: none !important; }
   .hl-motion { display: none; }

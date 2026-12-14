@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   aggregate,
-  currentReport, reportSpeech,
+  currentReport, reportSpeech, reportHighlights, matchBenefits,
   buildReport,
   matchFor,
 } from "../supabase/functions/_shared/scoring";
@@ -199,4 +199,41 @@ test("al reabrir un informe recalcula la cobertura y el resumen sin alterar la c
   const sparse = reportSpeech(buildReport([], context, {}, null));
   assert.match(sparse,/faltan datos/);
   assert.doesNotMatch(sparse,/null|undefined|sobre cien/);
+});
+
+test("el resumen y la voz priorizan la misma dimensión evaluada, incluso si vale cero", () => {
+  const context = baseContext([lead], null, lead.url);
+  const report = buildReport([lead], context, {}, null);
+  const original = report.dimensions.map(d => d.id);
+  for (const d of report.dimensions)
+    d.score = d.id === "response" ? 0 : d.id === "conversion" ? 90 : null;
+  const summary = reportHighlights(report);
+  assert.equal(summary.assessed, 2);
+  assert.equal(summary.priority?.id, "response");
+  assert.equal(summary.strength?.id, "conversion");
+  assert.ok(summary.step && reportSpeech(report).includes(summary.step));
+  assert.deepEqual(report.dimensions.map(d => d.id), original);
+  report.dimensions.forEach(d => d.score = 70);
+  assert.equal(reportHighlights(report).priority, undefined);
+  report.dimensions.forEach(d => d.score = null);
+  assert.equal(reportHighlights(report).strength, undefined);
+  assert.equal(reportHighlights(report).step, undefined);
+});
+
+test("Match muestra hasta dos beneficios sustentados y da preferencia al área prioritaria", () => {
+  const context = baseContext([lead], null, lead.url);
+  const match = matchFor({ ...context, model: "leads" }, [lead], {
+    response: "24 horas", follow: "Seguimiento manual ocasional",
+  }, null);
+  const saved = JSON.stringify(match);
+  assert.equal(match.level, "Alta");
+  assert.equal(matchBenefits(match).length, 2);
+  assert.match(matchBenefits(match, "follow")[0], /próximo contacto/);
+  assert.match(matchBenefits(match, "response")[0], /Responde/);
+  assert.equal(JSON.stringify(match), saved);
+  assert.deepEqual(matchBenefits({...match, level:"Baja"}), []);
+  assert.deepEqual(matchBenefits({...match, level:"Información insuficiente"}), []);
+  assert.deepEqual(matchBenefits({...match, level:"Moderada", reasons: [
+    {need:"Otro caso", feature:"Función específica"}
+  ]}), ["Función específica"]);
 });

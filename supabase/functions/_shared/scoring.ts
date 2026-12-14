@@ -240,6 +240,45 @@ export function aggregate(ds: { score: number | null; weight: number }[]) {
               : "Proceso comercial avanzado",
   };
 }
+// Use the same feature text to identify reasons in new and previously saved reports.
+const matchFeatures = {
+  whatsapp: {
+    feature: "Hualy puede atender y calificar las conversaciones que entran por ese canal.",
+    benefit: "Atiende y califica consultas por WhatsApp.",
+  },
+  response: {
+    feature: "La atención inmediata puede resolver dudas iniciales y derivar casos al equipo.",
+    benefit: "Responde al instante y deriva los casos al equipo.",
+  },
+  follow: {
+    feature: "Hualy permite programar la continuidad y asignar el próximo contacto.",
+    benefit: "Programa el próximo contacto con cada cliente.",
+  },
+  meetings: {
+    feature: "El agente puede identificar intención y coordinar reuniones con vendedores.",
+    benefit: "Identifica posibles clientes y agenda reuniones.",
+  },
+  volume: {
+    feature: "La calificación inicial permite priorizar las conversaciones del equipo.",
+    benefit: "Prioriza las consultas con intención de compra.",
+  },
+  ads: {
+    feature: "Hualy puede devolver señales de intención a las plataformas publicitarias.",
+    benefit: "Envía señales de intención a tus campañas.",
+  },
+};
+
+export function matchBenefits(match: Match, priority?: DimensionId) {
+  if (match.level !== "Alta" && match.level !== "Moderada") return [];
+  const preferred = priority === "response" || priority === "follow"
+    ? matchFeatures[priority].feature : undefined;
+  return [...match.reasons]
+    .sort((a, b) => Number(b.feature === preferred) - Number(a.feature === preferred))
+    .slice(0, 2)
+    .map(({ feature }) => Object.values(matchFeatures).find((item) =>
+      item.feature === feature)?.benefit ?? feature);
+}
+
 export function matchFor(
   c: Context,
   pages: Page[],
@@ -260,39 +299,33 @@ export function matchFor(
   if (wa && (sales || (vol ?? 0) >= 1))
     reasons.push({
       need: "La atención comercial incluye WhatsApp.",
-      feature:
-        "Hualy puede atender y calificar las conversaciones que entran por ese canal.",
+      feature: matchFeatures.whatsapp.feature,
     });
   if (delay !== null && delay < 70)
     reasons.push({
       need:
         "La primera respuesta declarada es «" + plain(a.response, 95) + "».",
-      feature:
-        "La atención inmediata puede resolver dudas iniciales y derivar casos al equipo.",
+      feature: matchFeatures.response.feature,
     });
   if (follow !== null && follow < 70)
     reasons.push({
       need: "El proceso declarado es «" + plain(a.follow, 95) + "».",
-      feature:
-        "Hualy permite programar la continuidad y asignar el próximo contacto.",
+      feature: matchFeatures.follow.feature,
     });
   if (/calific|agend|reunion/.test(difficulty))
     reasons.push({
       need: "Tu prioridad es «" + plain(a.challenge, 95) + "».",
-      feature:
-        "El agente puede identificar intención y coordinar reuniones con vendedores.",
+      feature: matchFeatures.meetings.feature,
     });
   if ((vol ?? 0) >= 2 && sales)
     reasons.push({
       need: "Atiendes un volumen declarado de «" + plain(a.volume, 70) + "».",
-      feature:
-        "La calificación inicial permite priorizar las conversaciones del equipo.",
+      feature: matchFeatures.volume.feature,
     });
   if (ads && sales)
     reasons.push({
       need: "Declaraste que la publicidad digital es tu fuente principal.",
-      feature:
-        "Hualy puede devolver señales de intención a las plataformas publicitarias.",
+      feature: matchFeatures.ads.feature,
     });
   const level =
     sales &&
@@ -557,19 +590,30 @@ const firstSteps: Record<DimensionId, string> = {
   follow: "Al terminar cada conversación, deja registrado cuándo volverás a contactar al cliente.",
 };
 
-// Only rubric labels and scores go into the voice service, never raw answers.
-export function reportSpeech(report: Report) {
+export function reportHighlights(report: Report) {
   const ranked = report.dimensions.filter(d => d.score !== null)
     .sort((a,b) => a.score! - b.score!);
   const low = ranked[0], high = ranked[ranked.length - 1];
+  const priority = low && low.score! < 70 ? low : undefined;
+  return {
+    assessed: ranked.length,
+    strength: high && high.score! >= 70 ? high : undefined,
+    priority,
+    step: priority ? firstSteps[priority.id] : undefined,
+  };
+}
+
+// Only rubric labels and scores go into the voice service, never raw answers.
+export function reportSpeech(report: Report) {
+  const { strength: high, priority: low, step } = reportHighlights(report);
   const lines = [report.score === null
     ? "Aún faltan datos para calcular tu puntaje global."
     : "Tu Hualy Score es de " + report.score + " sobre cien."];
-  if (high && high.score! >= 70)
+  if (high)
     lines.push("Destacas en " + high.label.toLowerCase() + ".");
-  if (low && low.score! < 70) {
+  if (low && step) {
     lines.push("En " + low.label.toLowerCase() +
-      " tienes " + low.score + " puntos. Te propongo empezar por ahí.", firstSteps[low.id]);
+      " tienes " + low.score + " puntos. Te propongo empezar por ahí.", step);
   } else if (report.coverage < 100) {
     lines.push("Puedes completar la evidencia pendiente desde la entrevista.");
   } else {

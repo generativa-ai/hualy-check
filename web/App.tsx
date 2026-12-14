@@ -1019,9 +1019,14 @@ function App() {
                   </li>
                 ))}
               </ul>
+              {view.report?.match.level === "Alta" && (
+                <button className="hs-primary" onClick={() => open(promoDone ? "private" : "promo")}>
+                  {promoDone ? "Ver mi solicitud" : "Solicitar el 50% de descuento"}
+                </button>
+              )}
               {config.infoUrl ? (
                 <a
-                  className="hs-primary"
+                  className="hs-secondary"
                   href={config.infoUrl}
                   target="_blank"
                   rel="noopener noreferrer"

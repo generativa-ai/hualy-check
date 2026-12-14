@@ -97,7 +97,7 @@ export default function Landing({
             </g>
           </svg>
           <div className="hl-pilot">
-            <Character state={busy ? "thinking" : "idle"} />
+            <Character paused={paused} state={busy ? "thinking" : "idle"} />
           </div>
           <div className="hl-shadow" />
         </div>

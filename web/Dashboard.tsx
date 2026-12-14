@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   Activity,
+  ArrowRight,
   BadgeCheck,
   Bookmark,
   Check,
@@ -14,13 +15,11 @@ import {
   Globe2,
   Layers3,
   Lightbulb,
-  Link2,
   ListChecks,
   MessageCircle,
   MessagesSquare,
   MousePointer2,
   Pencil,
-  Radar as RadarIcon,
   Search,
   Share2,
   ShieldCheck,
@@ -39,6 +38,9 @@ import {
   type Report,
   type View,
 } from "../supabase/functions/_shared/types";
+import { matchBenefits, reportHighlights } from "../supabase/functions/_shared/scoring";
+import { ScoreRing } from "./charts";
+import { Character } from "./Character";
 import ReportAudio from "./ReportAudio";
 import { BrandLogo } from "./Brand";
 import "./dashboard.css";
@@ -139,10 +141,7 @@ function DimensionTile({
           <span className="hdb-icon">
             <Icon size={17} aria-hidden="true" />
           </span>
-          <span className="hdb-weight">Peso {item.weight}%</span>
-        </span>
-        <span className="hdb-dim-title">{item.label}</span>
-        <span className="hdb-dim-values">
+          <span className="hdb-dim-title">{item.label}</span>
           {hasScore ? (
             <span className="hdb-dim-score">
               {item.score}
@@ -165,6 +164,7 @@ function DimensionTile({
         </span>
       </summary>
       <div className="hdb-dim-detail">
+        <span className="hdb-weight">Peso en el puntaje · {item.weight}%</span>
         <p>{item.why}</p>
         {item.evidence.length > 0 && (
           <div className="hdb-observations">
@@ -349,7 +349,7 @@ function ActionPlan({ actions }: { actions: Action[] }) {
   const available = actionTiers.filter((tier) =>
     actions.some((action) => action.tier === tier.key),
   );
-  const [chosen, setChosen] = useState<Action["tier"]>("Rápida");
+  const [chosen, setChosen] = useState<Action["tier"]>(actions[0]?.tier ?? "Rápida");
   const current = available.find((tier) => tier.key === chosen) || available[0];
   if (!current)
     return (
@@ -391,79 +391,64 @@ function ActionPlan({ actions }: { actions: Action[] }) {
 }
 
 function MatchCard({
-  match,
-  example,
-  requested,
-  onPromo,
-  onLearn,
-}: {
+  match, priority, example, requested, onPromo, onLearn, onEdit,
+}: Pick<DashboardProps, "example" | "onPromo" | "onLearn" | "onEdit"> & {
   match: Match;
-  example: boolean;
+  priority?: Dimension["id"];
   requested: boolean;
-  onPromo: () => void;
-  onLearn: () => void;
 }) {
   const high = match.level === "Alta";
-  const level =
-    match.level === "Información insuficiente"
-      ? match.level
-      : "Compatibilidad " + match.level.toLowerCase();
+  const compatible = high || match.level === "Moderada";
+  const benefits = matchBenefits(match, priority);
   return (
-    <div className={"hdb-match" + (high ? " hdb-match-high" : "")}>
+    <section className={"hdb-match" + (high ? " hdb-match-high" : "")}
+      aria-label="Compatibilidad con Hualy">
       <div className="hdb-match-top">
-        <BrandLogo product="Match" />
-        <span className="hdb-match-level">{level}</span>
+        <div>
+          <BrandLogo product="Match" />
+          <h2>
+            {match.level === "Información insuficiente"
+              ? "Faltan datos"
+              : "Compatibilidad " + match.level.toLowerCase()}
+          </h2>
+        </div>
+        <Character />
       </div>
-      <h2>
-        {high
-          ? "Una oportunidad para potenciar tu proceso comercial con Hualy"
-          : "¿Cómo encaja Hualy en tu negocio?"}
-      </h2>
-      <p className="hdb-match-explanation">{match.explanation}</p>
-      {(high || match.level === "Moderada") && match.reasons.length > 0 && (
+      {benefits.length ? (
         <ul className="hdb-match-reasons">
-          {match.reasons.slice(0, 4).map((reason, i) => (
-            <li key={i}>
-              <span>
-                <Link2 size={16} aria-hidden="true" />
-              </span>
-              <div>
-                <strong>{reason.need}</strong>
-                <p>{reason.feature}</p>
-              </div>
+          {benefits.map((benefit) => (
+            <li key={benefit}>
+              <Check size={17} aria-hidden="true" />
+              {benefit}
             </li>
           ))}
         </ul>
-      )}
-      {high && (
-        <div className="hdb-offer">
-          <p>
-            Por completar tu diagnóstico comercial, obtén un{" "}
-            <strong>50% de descuento en tu primer mes</strong> con Hualy.
-          </p>
-          {!example && (
-            <div className="hdb-buttons">
-              <button
-                className="hdb-btn hdb-btn-primary"
-                type="button"
-                onClick={onPromo}
-              >
-                {requested
-                  ? "Ver mi solicitud"
-                  : "Solicitar el 50% de descuento"}
+      ) : <p>{match.explanation}</p>}
+      <div className="hdb-offer">
+        {high && (
+          <p>{requested ? "Solicitud registrada" : <><strong>50% de descuento</strong> en tu primer mes</>}</p>
+        )}
+        {example ? (
+          <button type="button" className="hdb-btn hdb-btn-primary" onClick={onEdit}>
+            Evaluar mi negocio <ArrowRight size={17} />
+          </button>
+        ) : (
+          <>
+            {high && (
+              <button type="button" className="hdb-btn hdb-btn-primary" onClick={onPromo}>
+                {requested ? "Ver mi solicitud" : "Solicitar el 50% de descuento"}
+                <ArrowRight size={17} />
               </button>
-              <button
-                className="hdb-btn hdb-btn-outline"
-                type="button"
-                onClick={onLearn}
-              >
-                Conocer cómo funcionaría Hualy en mi negocio
+            )}
+            {compatible && (
+              <button type="button" className="hr-link" onClick={onLearn}>
+                ¿Cómo me puede ayudar Hualy?
               </button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -584,16 +569,12 @@ export default function Dashboard({
   audioToken,
   autoPlay = false,
 }: DashboardProps) {
-  const [section, setSection] = useState("Resumen");
-  const sectionMenu = useRef<HTMLElement>(null);
-  function openDetail(target: string) {
-    setSection(target);
-    requestAnimationFrame(() => {
-      sectionMenu.current
-        ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-        ?.focus({ preventScroll: true });
-      sectionMenu.current?.scrollIntoView({ block: "start" });
-    });
+  const plan = useRef<HTMLDetailsElement>(null);
+  function showPlan() {
+    if (!plan.current) return;
+    plan.current.open = true;
+    plan.current.querySelector("summary")?.focus({ preventScroll: true });
+    plan.current.scrollIntoView({ block: "start" });
   }
   const report = view.report;
   if (!report)
@@ -608,34 +589,12 @@ export default function Dashboard({
     readableUrl(view.url)?.hostname ||
     "Tu negocio";
   const domain = readableUrl(view.url)?.hostname.replace(/^www\./, "");
-  const assessed = report.dimensions.filter(
-    (item) => item.score !== null,
-  ).length;
+  const { priority, step, assessed, strength } = reportHighlights(report);
+  const first = report.actions.find((action) => action.area === priority?.label);
+  const actions = first ? [first, ...report.actions.filter((a) => a !== first)] : report.actions;
   const evidenceSources = new Set(
     example ? [] : view.sources.map((source) => source.url),
   );
-  const sectionNav = [
-    "Resumen",
-    "Dimensiones",
-    "Plan de acción",
-    "Hualy Match",
-  ];
-  const priority =
-    report.actions.find((a) => a.tier === "Rápida") || report.actions[0];
-  const measured = report.dimensions.filter((d) => d.score !== null);
-  const weakest = [...measured].sort((a, b) => a.score! - b.score!)[0];
-  const reference =
-    (weakest?.evidence || []).find((e) => e.origin === "Observada") ||
-    report.dimensions
-      .flatMap((d) => d.evidence)
-      .find((e) => e.origin === "Observada");
-  const declared =
-    view.answers.follow || view.answers.response || view.answers.challenge;
-  const declaredLabel = view.answers.follow
-    ? "Seguimiento de oportunidades"
-    : view.answers.response
-      ? "Tiempo de respuesta"
-      : "Principal dificultad";
   return (
     <article className="hdb">
       <header className="hdb-header">
@@ -661,27 +620,21 @@ export default function Dashboard({
           </div>
         </div>
         <div className="hdb-buttons">
-          {example ? (
-            <button
-              type="button"
-              className="hdb-btn hdb-btn-primary"
-              onClick={onEdit}
-            >
-              Evaluar mi negocio
-            </button>
-          ) : (
+          {audioToken && <ReportAudio token={audioToken} autoPlay={autoPlay} />}
+          {!example && (
             <>
               <button
                 type="button"
                 className="hdb-btn hdb-btn-outline"
+                aria-label="Compartir resumen"
                 onClick={onShare}
               >
                 <Share2 size={16} />
-                Compartir resumen
+                <span>Compartir</span>
               </button>
               <button
                 type="button"
-                className="hdb-btn hdb-btn-primary"
+                className="hdb-btn hdb-btn-outline"
                 onClick={onSave}
               >
                 {view.saved ? <CheckCheck size={17} /> : <Bookmark size={16} />}
@@ -692,204 +645,84 @@ export default function Dashboard({
         </div>
       </header>
 
-      {audioToken && <ReportAudio token={audioToken} autoPlay={autoPlay} />}
-      <nav
-        ref={sectionMenu}
-        className="hdb-local-nav"
-        aria-label="Secciones del diagnóstico"
-      >
-        {sectionNav.map((title) => (
-          <button
-            key={title}
-            type="button"
-            aria-pressed={section === title}
-            onClick={() => setSection(title)}
-          >
-            {title}
-          </button>
-        ))}
-      </nav>
-      {section === "Resumen" && (
-        <>
-          <section className="hr-cover" aria-label="Resumen de la evaluación">
-            <div className="hr-score">
-              <span>Puntaje comercial</span>
-              <div>
-                <strong>{report.score ?? "—"}</strong>
-                <small>/100</small>
-              </div>
+      <div className="hr-cover">
+        <section className="hr-result" aria-label="Resumen de la evaluación">
+          <div className="hr-score">
+            <ScoreRing score={report.score} dark large />
+            <div>
               <h2>{report.classification}</h2>
-              <p>
-                {assessed} de {dimensions.length} dimensiones evaluadas ·{" "}
-                {report.coverage}% de cobertura ponderada
-              </p>
-            </div>
-            <div className="hr-bars" aria-label="Perfil por dimensión">
-              {dimensions.map((meta) => {
-                const score = report.dimensions.find(
-                  (d) => d.id === meta.id,
-                )?.score;
-                return (
-                  <div key={meta.id}>
-                    <span>{meta.short}</span>
-                    <i
-                      aria-hidden="true"
-                      data-empty={score == null || undefined}
-                    >
-                      <b style={{ width: (score ?? 0) + "%" }} />
-                    </i>
-                    <strong>{score ?? "S/D"}</strong>
-                  </div>
-                );
-              })}
-              {assessed < dimensions.length && (
-                <small>S/D · Evidencia insuficiente</small>
-              )}
-            </div>
-          </section>
-          {priority && (
-            <section className="hr-first">
-              <div>
-                <span className="hdb-kicker">
-                  Tu siguiente paso · {priority.area}
+              <p>{assessed}/{dimensions.length} dimensiones · Cobertura {report.coverage}%</p>
+              {strength && (
+                <span className="hr-strength">
+                  <TrendingUp size={16} aria-hidden="true" />
+                  {dimensions.find(d => d.id === strength.id)?.short} · {strength.score}/100
                 </span>
-                <h2>{priority.action}</h2>
-                <p>{priority.problem}</p>
-              </div>
-              <div>
-                <small>Tiempo estimado</small>
-                <strong>{priority.time}</strong>
-                <button
-                  type="button"
-                  className="hdb-btn hdb-btn-outline"
-                  onClick={() => openDetail("Plan de acción")}
-                >
-                  Ver plan de acción
-                </button>
-              </div>
-            </section>
-          )}
-          <section className="hr-clues">
-            <h2>Lo que sostiene el diagnóstico</h2>
-            <div>
-              {reference && (
-                <article>
-                  <small>En tu sitio</small>
-                  <p>{reference.text}</p>
-                  {!example &&
-                    reference.url &&
-                    evidenceSources.has(reference.url) && (
-                      <SourceLink value={reference.url} />
-                    )}
-                </article>
-              )}
-              {declared && (
-                <article>
-                  <small>En tu entrevista · {declaredLabel}</small>
-                  <p>{declared}</p>
-                </article>
-              )}
-              {weakest && (
-                <article>
-                  <small>Dimensión con menor puntaje</small>
-                  <p>
-                    {weakest.label} <strong>{weakest.score}/100</strong>
-                  </p>
-                  <button
-                    type="button"
-                    className="hdb-edit"
-                    onClick={() => openDetail("Dimensiones")}
-                  >
-                    Revisar evidencia
-                  </button>
-                </article>
-              )}
-              {!reference && !declared && !weakest && (
-                <p>Falta evidencia para identificar un hallazgo comercial.</p>
               )}
             </div>
-          </section>
-          <details className="hr-reading">
-            <summary>Interpretación y recorrido del cliente</summary>
-            <p>{report.summary}</p>
-            {report.aiNotice && <p>{report.aiNotice}</p>}
-            <Journey stages={report.journey} />
-            {(report.strengths.length > 0 ||
-              report.opportunities.length > 0) && (
-              <div className="hdb-findings-grid">
-                <Priorities items={report.strengths} />
-                <Priorities items={report.opportunities} opportunity />
-              </div>
-            )}
-          </details>
-        </>
-      )}
-      {section === "Dimensiones" && (
-        <section
-          className="hdb-block hdb-target"
-          tabIndex={-1}
-          aria-label="Desglose de eficiencia"
-        >
-          <div className="hdb-section-head">
-            <div>
-              <span className="hdb-kicker">
-                <RadarIcon size={15} aria-hidden="true" />
-                Seis dimensiones
-              </span>
-              <h2>Desglose de eficiencia</h2>
-            </div>
-            <p>Abre cada dimensión para consultar sus hallazgos y evidencia.</p>
           </div>
-          <div className="hdb-dim-grid">
-            {report.dimensions.map((item) => (
-              <DimensionTile
-                key={item.id}
-                item={item}
-                sources={evidenceSources}
-              />
-            ))}
+          <div className="hr-next">
+            <h3>
+              {priority ? <>Prioridad · {dimensions.find(d => d.id === priority.id)?.short} <span>{priority.score}/100</span></>
+                : report.coverage < 100 ? "Completa tu diagnóstico" : "Tu siguiente paso"}
+            </h3>
+            <p>{step ?? (report.coverage < 100
+              ? "Revisa las dimensiones sin evaluar y completa los datos que faltan en la entrevista."
+              : "Revisa con tu equipo qué funciona en cada etapa para mantener estos resultados.")}</p>
+            <button type="button" className="hr-link" onClick={showPlan}>
+              Ver plan de acción <ArrowRight size={16} />
+            </button>
           </div>
         </section>
-      )}
-      {section === "Plan de acción" && (
-        <section
-          className="hdb-block hdb-target"
-          tabIndex={-1}
-          aria-label="Plan de acción personalizado"
-        >
-          <div className="hdb-section-head">
-            <div>
-              <span className="hdb-kicker">
-                <ClipboardList size={15} aria-hidden="true" />
-                Recomendaciones para {name}
-              </span>
-              <h2>Plan de acción personalizado</h2>
-            </div>
-          </div>
+        <MatchCard
+          match={report.match}
+          priority={priority?.id}
+          example={example}
+          requested={Boolean(view.saved && view.promo_interest)}
+          onPromo={onPromo}
+          onLearn={onLearn}
+          onEdit={onEdit}
+        />
+      </div>
+
+      <section className="hr-profile" aria-label="Desglose de eficiencia">
+        <h2>Resultados por dimensión</h2>
+        <div className="hdb-dim-grid">
+          {report.dimensions.map((item) => (
+            <DimensionTile key={item.id} item={item} sources={evidenceSources} />
+          ))}
+        </div>
+      </section>
+      <details className="hdb-sources hr-fold" ref={plan}>
+        <summary>
+          <span><ClipboardList size={19} aria-hidden="true" /> Plan de acción</span>
+          <ChevronDown size={19} className="hdb-chevron" aria-hidden="true" />
+        </summary>
+        <div className="hr-detail">
           {report.ai && (
             <p className="hdb-plan-basis">
-              Recomendaciones inferidas por la IA a partir de las páginas y las
-              respuestas declaradas.
+              Recomendaciones inferidas por la IA a partir de las páginas y las respuestas declaradas.
             </p>
           )}
-          <ActionPlan actions={report.actions} />
-        </section>
-      )}
-      {section === "Hualy Match" && (
-        <section
-          className="hdb-block hdb-target"
-          tabIndex={-1}
-          aria-label="Compatibilidad con Hualy"
-        >
-          <MatchCard
-            match={report.match}
-            example={example}
-            requested={Boolean(view.saved && view.promo_interest)}
-            onPromo={onPromo}
-            onLearn={onLearn}
-          />
-        </section>
-      )}
+          <ActionPlan actions={actions} />
+        </div>
+      </details>
+      <details className="hdb-sources hr-fold">
+        <summary>
+          <span><Workflow size={19} aria-hidden="true" /> Interpretación y recorrido del cliente</span>
+          <ChevronDown size={19} className="hdb-chevron" aria-hidden="true" />
+        </summary>
+        <div className="hr-detail">
+          <p>{report.summary}</p>
+          {report.aiNotice && <p>{report.aiNotice}</p>}
+          <Journey stages={report.journey} />
+          {(report.strengths.length > 0 || report.opportunities.length > 0) && (
+            <div className="hdb-findings-grid">
+              <Priorities items={report.strengths} />
+              <Priorities items={report.opportunities} opportunity />
+            </div>
+          )}
+        </div>
+      </details>
       <Sources view={view} example={example} />
       {!example && (
         <button className="hdb-edit" type="button" onClick={onEdit}>
