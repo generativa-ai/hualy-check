@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource/kanit": "^5.3.1",
+    "countries-and-timezones": "^3.11.0",
     "domhandler": "5.0.3",
     "htmlparser2": "10.1.0",
     "ipaddr.js": "2.2.0",

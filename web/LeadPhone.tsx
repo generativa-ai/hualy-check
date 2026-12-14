@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getTimezone } from "countries-and-timezones";
 import {
   getCountries,
   getCountryCallingCode,
@@ -14,8 +15,14 @@ const countries = getCountries().map((code) => ({
 })).sort((a, b) => a.label.localeCompare(b.label, "es"));
 
 function initialCountry(country?: string) {
+  const knownRegion = countries.find((item) => item.code === country);
+  if (knownRegion) return knownRegion.code;
   const locale = new Intl.Locale(navigator.language || "es-SV").region;
-  return countries.find((item) => item.code === country)?.code ??
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const localCountries = getTimezone(timeZone)?.countries ?? [];
+  const zoneCountry = localCountries.length === 1 ? localCountries[0] :
+    localCountries.find((code) => code === locale);
+  return countries.find((item) => item.code === zoneCountry)?.code ??
     countries.find((item) => item.code === locale)?.code ?? "SV";
 }
 
